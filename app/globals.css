@@ -1,26 +1,704 @@
 @import "tailwindcss";
 
+/* Light is the default; dark only when the viewer picks it (data-theme on <html>). */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+/*
+  Notion-style tokens: one warm-white sheet, alpha-black ink, hairlines instead of boxes,
+  black pill as the only accent. Hue is reserved for meaning (risk, checks, status).
+*/
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --bg: #ffffff;
+  --surface: #f6f5f4; /* warm surface: callouts, code, hover */
+  --surface-2: #f9f8f7; /* frames, sidebars */
+  --hover: rgba(55, 53, 47, 0.06);
+  --ink: rgba(0, 0, 0, 0.92);
+  --ink-2: #5f5e59;
+  --muted: rgba(0, 0, 0, 0.54);
+  --faint: rgba(0, 0, 0, 0.32);
+  --line: rgba(0, 0, 0, 0.09);
+  --line-strong: rgba(0, 0, 0, 0.16);
+  --frame: #eeedeb;
+  --cta: #000000;
+  --cta-ink: #ffffff;
+  --header: rgba(255, 255, 255, 0.78);
+
+  /* Notion's own tag/callout tints */
+  --danger: #c4554d;
+  --danger-ink: #5d1715;
+  --danger-bg: #fdebec;
+  --warn: #cb912f;
+  --warn-ink: #402c1b;
+  --warn-bg: #fbf3db;
+  --ok: #448361;
+  --ok-ink: #1c3829;
+  --ok-bg: #edf3ec;
+
+  --bar-assets: #2c2c2b;
+  --bar-liab: #c7c5bf;
+
+  --shadow-soft: 0 0.175px 1.041px rgba(0, 0, 0, 0.01), 0 0.8px 2.925px rgba(0, 0, 0, 0.02),
+    0 2.025px 7.847px rgba(0, 0, 0, 0.027), 0 4px 15px rgba(0, 0, 0, 0.04);
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-notion: cubic-bezier(0, 0, 0.58, 1);
+  --ease-sine: cubic-bezier(0.37, 0, 0.63, 1); /* easeInOutSine: for slow ambient loops */
+  --shine: rgba(255, 255, 255, 0.34);
+  /* Notion's artwork palette: bright hues for illustrations, tags and icon tiles, never for chrome or CTAs. */
+  --c-blue: #0075de;
+  --c-purple: #8b5cf6;
+  --c-orange: #f2711c;
+  --c-green: #1f9d55;
+  --c-red: #e5484d;
+  --c-yellow: #f5b014;
+  --c-pink: #e0559a;
+  --c-lime: #84cc16;
+  --tint: 11%; /* how strongly a hue tints its tile/tag background */
+  --spot: rgba(0, 0, 0, 0.035);
+  --spot-edge: rgba(0, 0, 0, 0.28);
+  --scrim: rgba(255, 255, 255, 0.72);
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+:root[data-theme="dark"] {
+  --bg: #191919;
+  --surface: #252525;
+  --surface-2: #202020;
+  --hover: rgba(255, 255, 255, 0.055);
+  --ink: rgba(255, 255, 255, 0.9);
+  --ink-2: rgba(255, 255, 255, 0.7);
+  --muted: rgba(255, 255, 255, 0.48);
+  --faint: rgba(255, 255, 255, 0.28);
+  --line: rgba(255, 255, 255, 0.09);
+  --line-strong: rgba(255, 255, 255, 0.16);
+  --frame: #2f2f2f;
+  --cta: #ffffff;
+  --cta-ink: #000000;
+  --header: rgba(25, 25, 25, 0.74);
+
+  --danger: #df5452;
+  --danger-ink: #ffb3ad;
+  --danger-bg: #3b2324;
+  --warn: #ca9849;
+  --warn-ink: #f3d08f;
+  --warn-bg: #382f1f;
+  --ok: #4f9768;
+  --ok-ink: #9fd8b1;
+  --ok-bg: #233229;
+
+  --bar-assets: #e8e6e1;
+  --bar-liab: #4c4b48;
+
+  --shadow-soft: 0 0 0 1px rgba(255, 255, 255, 0.04), 0 4px 15px rgba(0, 0, 0, 0.3);
+  --c-blue: #4aa3f5;
+  --c-purple: #a98bfa;
+  --c-orange: #ff8f47;
+  --c-green: #4cc38a;
+  --c-red: #ff6b6f;
+  --c-yellow: #ffcb47;
+  --c-pink: #f47ab6;
+  --c-lime: #a3e635;
+  --tint: 18%;
+  --spot: rgba(255, 255, 255, 0.05);
+  --spot-edge: rgba(255, 255, 255, 0.32);
+  --scrim: rgba(25, 25, 25, 0.72);
+  --shine: rgba(0, 0, 0, 0.1);
+  color-scheme: dark;
 }
 
-@media (prefers-color-scheme: dark) {
+@media (prefers-contrast: more) {
   :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+    --line: rgba(127, 127, 127, 0.45);
+    --line-strong: rgba(127, 127, 127, 0.7);
+    --faint: var(--muted);
   }
 }
 
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-hover: var(--hover);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-muted: var(--muted);
+  --color-faint: var(--faint);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-frame: var(--frame);
+  --color-cta: var(--cta);
+  --color-cta-ink: var(--cta-ink);
+  --color-danger: var(--danger);
+  --color-danger-ink: var(--danger-ink);
+  --color-danger-bg: var(--danger-bg);
+  --color-warn: var(--warn);
+  --color-warn-ink: var(--warn-ink);
+  --color-warn-bg: var(--warn-bg);
+  --color-ok: var(--ok);
+  --color-ok-ink: var(--ok-ink);
+  --color-ok-bg: var(--ok-bg);
+  --color-bar-assets: var(--bar-assets);
+  --color-bar-liab: var(--bar-liab);
+  --shadow-soft: var(--shadow-soft);
+  --color-c-blue: var(--c-blue);
+  --color-c-purple: var(--c-purple);
+  --color-c-orange: var(--c-orange);
+  --color-c-green: var(--c-green);
+  --color-c-red: var(--c-red);
+  --color-c-yellow: var(--c-yellow);
+  --color-c-pink: var(--c-pink);
+  --color-c-lime: var(--c-lime);
+
+  /* "What we say" (landing) in the display face; "what you get" (the report) in the platform's own UI font. */
+  --font-display: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", Helvetica,
+    "Apple Color Emoji", Arial, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+html {
+  color-scheme: light;
+  -webkit-text-size-adjust: 100%;
+}
+
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-optical-sizing: auto;
+  -webkit-tap-highlight-color: transparent;
+}
+
+::selection {
+  background: rgba(35, 131, 226, 0.28);
+}
+
+:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--ink) 70%, transparent);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Materials: translucent header, with an edge only once content scrolls under it ── */
+.material {
+  background: var(--header);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  backdrop-filter: blur(20px) saturate(180%);
+  box-shadow: 0 1px 0 transparent;
+  transition: box-shadow 200ms var(--ease-notion);
+}
+.material[data-scrolled="true"] {
+  box-shadow: 0 1px 0 var(--line);
+}
+@media (prefers-reduced-transparency: reduce) {
+  .material {
+    background: var(--bg);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+/* ── Press feedback lives on pointer-down ── */
+.press {
+  transition:
+    transform 100ms ease-out,
+    background-color 150ms var(--ease-notion),
+    opacity 150ms var(--ease-notion);
+}
+.press:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+/* ── Entrances: critically-damped feel, staggered once ── */
+@keyframes enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+.enter {
+  animation: enter 420ms var(--ease-out) both;
+  animation-delay: calc(var(--i, 0) * 50ms);
+}
+
+@keyframes grow-x {
+  from {
+    transform: scaleX(0);
+  }
+}
+.grow-x {
+  transform-origin: left center;
+  animation: grow-x 700ms var(--ease-out) 150ms both;
+}
+
+@keyframes indeterminate {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(250%);
+  }
+}
+.indeterminate {
+  animation: indeterminate 1.1s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+}
+
+/* ── Notion toggle block ── */
+details > summary {
+  list-style: none;
+}
+details > summary::-webkit-details-marker {
+  display: none;
+}
+details .chevron {
+  transition: transform 150ms var(--ease-notion);
+}
+details[open] .chevron {
+  transform: rotate(90deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .enter {
+    animation: enter-fade 200ms ease both;
+  }
+  .grow-x,
+  .press:active:not(:disabled) {
+    animation: none;
+    transform: none;
+  }
+  .indeterminate {
+    animation-duration: 3s;
+  }
+}
+@keyframes enter-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+/* ───────────── Landing microinteractions ───────────── */
+
+/* Headline: each word materialises (blur + rise), staggered once on load. */
+.word {
+  display: inline-block;
+  animation: word-in 820ms var(--ease-out) both;
+  animation-delay: calc(60ms + var(--w, 0) * 55ms);
+}
+@keyframes word-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.3em);
+    filter: blur(8px);
+  }
+}
+
+/* Pointer spotlight: a soft fill and a brighter edge that follow the cursor. */
+.spotlight {
+  position: relative;
+  isolation: isolate;
+}
+.spotlight::before,
+.spotlight::after {
+  content: "";
+  position: absolute;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 300ms var(--ease-notion);
+}
+.spotlight::before {
+  inset: 0;
+  z-index: -1;
+  background: radial-gradient(380px circle at var(--mx, 50%) var(--my, 50%), var(--spot), transparent 65%);
+}
+.spotlight::after {
+  inset: -1px;
+  padding: 1px;
+  background: radial-gradient(260px circle at var(--mx, 50%) var(--my, 50%), var(--spot-edge), transparent 70%);
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+}
+@media (hover: hover) {
+  .spotlight:hover::before,
+  .spotlight:hover::after,
+  .spotlight[data-active="true"]::before,
+  .spotlight[data-active="true"]::after {
+    opacity: 1;
+  }
+}
+
+/* Reading: a scan line sweeps the document glyph. */
+.scan {
+  position: relative;
+  overflow: hidden;
+}
+.scan::after {
+  content: "";
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  top: 12px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--ink);
+  opacity: 0.45;
+  box-shadow: 0 0 10px 1px color-mix(in srgb, var(--ink) 30%, transparent);
+  animation: scan 1.1s cubic-bezier(0.45, 0, 0.55, 1) infinite alternate;
+}
+@keyframes scan {
+  to {
+    transform: translateY(30px);
+  }
+}
+
+/* Short crossfade for changing status text. */
+.step-in {
+  animation: step-in 260ms var(--ease-out) both;
+}
+@keyframes step-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+/* Whole-window drop target: a scrim that materialises, and a card that grows toward the pointer. */
+.overlay-in {
+  animation: overlay-in 200ms var(--ease-notion) both;
+}
+@keyframes overlay-in {
+  from {
+    opacity: 0;
+    -webkit-backdrop-filter: blur(0);
+    backdrop-filter: blur(0);
+  }
+}
+.pop-in {
+  animation: pop-in 320ms var(--ease-out) both;
+}
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+    filter: blur(4px);
+  }
+}
+
+/* The status dot announces itself once when the service comes online. */
+.ping::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  background: currentColor;
+  animation: ping 900ms var(--ease-out) 1 both;
+}
+@keyframes ping {
+  from {
+    opacity: 0.6;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(3);
+  }
+}
+
+/* Theme switch: a soft crossfade instead of an abrupt brightness jump. */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 260ms;
+  animation-timing-function: var(--ease-notion);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .word,
+  .pop-in,
+  .step-in {
+    animation: enter-fade 200ms ease both;
+  }
+  .scan::after,
+  .ping::after {
+    animation: none;
+    opacity: 0;
+  }
+  .spotlight::before,
+  .spotlight::after {
+    transition: none;
+  }
+}
+
+/* ───────────── Color (Notion: hue lives in the artwork) ───────────── */
+
+/* A hue-tinted tile or tag: set --hue to one of the --c-* colors. */
+/* A solid hue tile with a white glyph: a soft top-light, a hairline edge and a faint shadow in its own hue. */
+.hue {
+  color: #fff;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--hue) 88%, #fff), var(--hue));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    inset 0 0 0 1px color-mix(in srgb, var(--hue) 70%, #000),
+    0 1px 2px color-mix(in srgb, var(--hue) 35%, transparent),
+    0 4px 10px -4px color-mix(in srgb, var(--hue) 45%, transparent);
+}
+/* Dark theme hues are lighter, so deepen the fill to keep the white glyph legible. */
+:root[data-theme="dark"] .hue {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--hue) 80%, #000), color-mix(in srgb, var(--hue) 62%, #000));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    inset 0 0 0 1px color-mix(in srgb, var(--hue) 45%, #000);
+}
+
+/* Hand-drawn marker under a headline word, drawn in after the words land. */
+.marker path {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: draw 700ms cubic-bezier(0.65, 0, 0.35, 1) 900ms forwards;
+}
+@keyframes draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .marker path {
+    animation: none;
+    stroke-dashoffset: 0;
+  }
+}
+
+/* Illustrations: in the dark theme, flip lightness but keep hues, so charcoal lines turn light and greys sit back. */
+:root[data-theme="dark"] .art {
+  filter: invert(0.88) hue-rotate(180deg);
+}
+/* The scene on the drop frame lifts a touch when you hover or drag over the frame. */
+.art-lift {
+  transition: transform 500ms var(--ease-out);
+}
+.group\/drop:hover .art-lift {
+  transform: translateY(-3px);
+}
+@media (prefers-reduced-motion: reduce) {
+  .art-lift {
+    transition: none;
+  }
+  .group\/drop:hover .art-lift {
+    transform: none;
+  }
+}
+
+/* ───────────── Living illustrations (rare, marketing-only: the delight budget) ───────────── */
+
+/* Each scene fades up once when it scrolls into view. `translate` is used so it composes with hover transforms. */
+.live-art {
+  opacity: 0;
+  translate: 0 16px;
+  transition:
+    opacity 700ms var(--ease-out),
+    translate 900ms var(--ease-out);
+}
+.live-art[data-live="true"] {
+  opacity: 1;
+  translate: 0 0;
+}
+.live-art :is(.a-float, .a-scan, .a-sun, .a-smoke, .a-sway) {
+  transform-box: fill-box;
+}
+
+/* Document: lines write in left to right, then the signature, then it floats. */
+.a-n0 { --n: 0; }
+.a-n1 { --n: 1; }
+.a-n2 { --n: 2; }
+.a-n3 { --n: 3; }
+.a-n4 { --n: 4; }
+.a-n5 { --n: 5; }
+.a-n6 { --n: 6; }
+.a-n7 { --n: 7; }
+.live-art[data-live="true"] .a-write {
+  animation: a-write 520ms var(--ease-out) both;
+  animation-delay: calc(450ms + var(--n, 0) * 90ms);
+}
+.live-art[data-live="true"] .a-sign {
+  animation: a-write 900ms cubic-bezier(0.77, 0, 0.175, 1) 1350ms both;
+}
+@keyframes a-write {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+.live-art[data-live="true"] .a-float {
+  transform-origin: 50% 100%;
+  animation: a-float 5.5s var(--ease-sine) 2.2s infinite alternate both;
+}
+.live-art[data-live="true"] .a-float.a-float-slow {
+  animation-duration: 7s;
+  animation-delay: 2.4s;
+}
+@keyframes a-float {
+  from {
+    transform: translateY(0) rotate(0deg);
+  }
+  to {
+    transform: translateY(-4%) rotate(-1.5deg);
+  }
+}
+
+/* Magnifier pans across the house, as if inspecting it. */
+.live-art[data-live="true"] .a-scan {
+  transform-origin: 35% 35%;
+  animation: a-scan 4.8s var(--ease-sine) 600ms infinite alternate both;
+}
+@keyframes a-scan {
+  from {
+    transform: translate(-55%, 6%) rotate(-8deg);
+  }
+  to {
+    transform: translate(30%, -6%) rotate(4deg);
+  }
+}
+
+/* Home: the sun rises then glows, smoke curls up, trees sway. */
+.live-art[data-live="true"] .a-sun {
+  transform-origin: center;
+  animation:
+    a-sun-rise 1.1s var(--ease-out) 200ms both,
+    a-sun-glow 3.6s var(--ease-sine) 1.3s infinite alternate;
+}
+@keyframes a-sun-rise {
+  from {
+    transform: translateY(70%);
+    opacity: 0;
+  }
+}
+@keyframes a-sun-glow {
+  to {
+    transform: scale(1.07);
+  }
+}
+.live-art[data-live="true"] .a-smoke {
+  transform-origin: 50% 100%;
+  animation: a-smoke 3.4s var(--ease-out) infinite;
+}
+@keyframes a-smoke {
+  0% {
+    transform: translateY(10%) scale(0.95);
+    opacity: 0;
+  }
+  25% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-16%) scale(1.04);
+    opacity: 0;
+  }
+}
+.live-art[data-live="true"] .a-sway {
+  transform-origin: 50% 100%;
+  animation: a-sway 4.2s var(--ease-sine) infinite alternate both;
+}
+.live-art[data-live="true"] .a-sway.a-sway-late {
+  animation-delay: -1.8s;
+}
+@keyframes a-sway {
+  from {
+    transform: rotate(-2deg);
+  }
+  to {
+    transform: rotate(2deg);
+  }
+}
+
+/* ───────────── Final polish ───────────── */
+
+/* Sections below the fold rise in once as they arrive. */
+.reveal {
+  opacity: 0;
+  translate: 0 24px;
+  transition:
+    opacity 800ms var(--ease-out),
+    translate 900ms var(--ease-out);
+}
+.reveal[data-shown="true"] {
+  opacity: 1;
+  translate: 0 0;
+}
+
+/* Product preview settles from a slight 3D tilt as you scroll to it (scroll-driven, Chromium; static elsewhere). */
+@keyframes tilt-in {
+  from {
+    transform: perspective(1600px) rotateX(12deg) scale(0.96);
+    opacity: 0.5;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .tilt-in {
+      transform-origin: 50% 0%;
+      animation: tilt-in linear both;
+      animation-timeline: view();
+      animation-range: entry 0% cover 38%;
+    }
+  }
+}
+
+/* A light sweep across the primary button on hover. */
+.shine {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+.shine::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(105deg, transparent 30%, var(--shine) 50%, transparent 70%);
+  transform: translateX(-120%);
+}
+@media (hover: hover) and (pointer: fine) {
+  .shine:hover::after {
+    transform: translateX(120%);
+    transition: transform 750ms var(--ease-out);
+  }
+}
+
+/* Faint dot grid behind the hero, fading out from the centre: texture without noise. */
+.hero-grid {
+  position: absolute;
+  inset: -56px -24px auto;
+  height: 640px;
+  z-index: -1;
+  pointer-events: none;
+  background-image: radial-gradient(var(--line-strong) 1px, transparent 1.2px);
+  background-size: 22px 22px;
+  -webkit-mask-image: radial-gradient(58% 52% at 50% 38%, #000 20%, transparent 75%);
+  mask-image: radial-gradient(58% 52% at 50% 38%, #000 20%, transparent 75%);
+  opacity: 0.8;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .live-art [class*="a-"] {
+    animation: none !important;
+  }
+  .live-art,
+  .reveal {
+    translate: none;
+    transition: opacity 300ms ease;
+  }
+  .shine::after {
+    display: none;
+  }
 }
