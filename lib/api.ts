@@ -1,0 +1,174 @@
+import type {
+  AnnualIncomeResult,
+  Application,
+  ApplicationUpdate,
+  Case,
+  ExecutiveSummary,
+  FinancialRecord,
+  Property,
+} from "./types";
+
+export const API_URL =
+  process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3000/api/v1";
+
+const EXTRACT_URL = API_URL + "/extract";
+
+// Every backend error has the shape { error: { code, message } }.
+export class ApiError extends Error {
+  status: number;
+  code: string;
+
+  constructor(status: number, code: string, message: string) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+    this.code = code;
+  }
+}
+
+async function readError(response: Response): Promise<ApiError> {
+  try {
+    const body = await response.json();
+    if (body && body.error && typeof body.error.message === "string") {
+      return new ApiError(response.status, body.error.code ?? "unknown", body.error.message);
+    }
+  } catch {
+    // Not JSON: fall through to a generic message.
+  }
+  return new ApiError(response.status, "unknown", `Request failed (${response.status}).`);
+}
+
+// Paths are relative to /extract; use requestUrl for other modules.
+function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  return requestUrl<T>(EXTRACT_URL + path, init);
+}
+
+async function requestUrl<T>(url: string, init: RequestInit = {}): Promise<T> {
+  let response: Response;
+  try {
+    response = await fetch(url, init);
+  } catch {
+    throw new ApiError(0, "network_error", "Could not reach the server. Is the backend running?");
+  }
+
+  if (!response.ok) throw await readError(response);
+  if (response.status === 204) return undefined as T;
+  return response.json() as Promise<T>;
+}
+
+function sendJson<T>(method: string, path: string, body: unknown): Promise<T> {
+  return request<T>(path, {
+    method,
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
+// Uploads files to POST /extract/<fieldName>?case_id=<caseId>.
+// The multipart field name is the same as the path.
+function upload<T>(fieldName: string, caseId: string, files: File[]): Promise<T> {
+  const form = new FormData();
+  for (const file of files) form.append(fieldName, file);
+  const query = "?case_id=" + encodeURIComponent(caseId);
+  return request<T>("/" + fieldName + query, { method: "POST", body: form });
+}
+
+function caseQuery(caseId: string) {
+  return "?case_id=" + encodeURIComponent(caseId);
+}
+
+// Cases
+
+export function listCases() {
+  return request<Case[]>("/cases");
+}
+
+export function getCase(caseId: string) {
+  return request<Case>("/cases/" + caseId);
+}
+
+export function createCase(caseName: string, noOfApplicant: number) {
+  return sendJson<{ caseId: string }>("POST", "/cases", { caseName, noOfApplicant });
+}
+
+// completionDate is "YYYY-MM-DD".
+export function updateCompletionDate(caseId: string, completionDate: string) {
+  return sendJson<Case>("PATCH", "/cases/" + caseId, { completionDate });
+}
+
+export function deleteCase(caseId: string) {
+  return request<void>("/cases/" + caseId, { method: "DELETE" });
+}
+
+// Applications, financial records, properties
+
+export function listApplications(caseId: string) {
+  return request<Application[]>("/applications" + caseQuery(caseId));
+}
+
+export function updateApplication(applicationId: string, data: ApplicationUpdate) {
+  return sendJson<Application>("PATCH", "/applications/" + applicationId, data);
+}
+
+export function deleteApplication(applicationId: string) {
+  return request<void>("/applications/" + applicationId, { method: "DELETE" });
+}
+
+export function listFinancialRecords(caseId: string) {
+  return request<FinancialRecord[]>("/financial-records" + caseQuery(caseId));
+}
+
+export function listProperties(caseId: string) {
+  return request<Property[]>("/properties" + caseQuery(caseId));
+}
+
+// Extraction uploads (each can take 10-60s)
+
+export function uploadApplications(caseId: string, files: File[]) {
+  return upload<Application[]>("applications", caseId, files);
+}
+
+export function uploadPnw(caseId: string, files: File[]) {
+  return upload<FinancialRecord[]>("pnw", caseId, files);
+}
+
+export function uploadCreditScores(caseId: string, files: File[]) {
+  return upload<Application[]>("credit-scores", caseId, files);
+}
+
+export function uploadAnnualIncomes(caseId: string, files: File[]) {
+  return upload<AnnualIncomeResult[]>("annual-incomes", caseId, files);
+}
+
+export function uploadAppraisal(caseId: string, files: File[]) {
+  return upload<Property[]>("appraisal", caseId, files);
+}
+
+// Also saves the contract's completion date on the case; refetch the case to see it.
+export function uploadCps(caseId: string, files: File[]) {
+  return upload<Property[]>("cps", caseId, files);
+}
+
+// Everything about a case in one response, for the summary page.
+export function getExecutiveSummary(caseId: string) {
+  return requestUrl<ExecutiveSummary>(API_URL + "/executive-summary/" + caseId);
+}
+
+// Extra guidance for errors that mean an earlier step is missing.
+const ERROR_HINTS: Record<string, string> = {
+  no_applicants: "Upload the applications (step 1) first.",
+  no_properties: "Upload the appraisal first.",
+  applications_exist: "Applicants were already extracted for this case.",
+  ai_unavailable: "Set OPENAI_API_KEY on the backend.",
+};
+
+// Text for the error toast: the backend message, plus a hint when one applies.
+export function errorMessage(error: unknown): string {
+  if (error instanceof ApiError) {
+    const hint = ERROR_HINTS[error.code];
+    if (hint) return error.message + " " + hint;
+    return error.message;
+  }
+  if (error instanceof Error) return error.message;
+  return "Something went wrong.";
+}
