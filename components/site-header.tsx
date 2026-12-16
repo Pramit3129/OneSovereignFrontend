@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useEffect, useRef } from "react";
 
+import { AccountMenu } from "./account-menu";
+
 const LINKS = [
   { href: "/#how", label: "How it works" },
   { href: "/#documents", label: "Documents" },
@@ -70,6 +72,9 @@ export function SiteHeader({ className = "" }: { className?: string }) {
               <path d="M4.5 2.5 8 6l-3.5 3.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
             </svg>
           </Link>
+          <span className="ml-1.5 flex">
+            <AccountMenu />
+          </span>
         </div>
       </div>
     </header>

@@ -2,6 +2,10 @@ import { Suspense } from "react";
 
 import { CaseView } from "@/components/case-view";
 
+// Gated by the mock auth: RequireRole (in the layout) renders this page only in the browser, once it
+// knows who is signed in, so instant-navigation validation can't see it. Remove with real auth.
+export const instant = false;
+
 // The case id is only known at request time, so with cacheComponents the
 // client component that reads it (useParams) must sit inside Suspense.
 export default function CasePage() {
