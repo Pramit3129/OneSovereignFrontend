@@ -1,22 +1,23 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 
-import { SummaryBanner } from "@/components/illustrations";
+import { CaseSidebar } from "@/components/case-outline";
 import { ApiError, errorMessage, getExecutiveSummary } from "@/lib/api";
 import { formatCad, formatTaxYear, formatUtcDateLong } from "@/lib/format";
 import type { ApplicantSummary, ExecutiveSummary, Property } from "@/lib/types";
+import summaryPhoto from "@/public/images/summary-home-evening.jpg";
 
 // Whole-dollar amounts drop the ".00"; anything with cents keeps them.
 function money(value: string | number | null | undefined): string {
   return formatCad(value).replace(/\.00$/, "");
 }
 
-// Decorative tints, after the Notion guide: colour sits in artwork and tiles, text stays ink.
-// Each household keeps one colour for its applicants' initials.
-const HOUSEHOLD_TINTS = ["bg-[#d9e8fb]", "bg-[#fde3cb]", "bg-[#e6defa]", "bg-[#d3eee0]", "bg-[#fbeab8]"];
+// Each household keeps one deep colour for its applicants' initials.
+const HOUSEHOLD_TINTS = ["bg-deep-blue", "bg-deep-orange", "bg-deep-violet", "bg-deep-green", "bg-deep-crimson"];
 
 function initials(name: string): string {
   const words = name.trim().split(/\s+/);
@@ -131,17 +132,23 @@ export function CaseSummary() {
 
   if (loadError) {
     return (
-      <div className="flex flex-col gap-2">
-        <p className="text-red-700">{loadError}</p>
-        <Link href="/" className="btn btn-secondary">
-          Back to cases
-        </Link>
-      </div>
+      <Desk caseId={caseId}>
+        <div className="paper mx-auto flex max-w-[52rem] flex-col items-start gap-4 px-6 py-10 sm:px-14">
+          <p className="text-red-700">{loadError}</p>
+          <Link href="/#cases" className="btn btn-secondary btn-sm">
+            Back to cases
+          </Link>
+        </div>
+      </Desk>
     );
   }
 
   if (!summary) {
-    return <div className="skeleton mx-auto h-96 w-full max-w-4xl" aria-label="Loading summary" />;
+    return (
+      <Desk caseId={caseId}>
+        <PaperSkeleton />
+      </Desk>
+    );
   }
 
   const caseRow = summary.case;
@@ -190,34 +197,56 @@ export function CaseSummary() {
   const relative = relativeToToday(caseRow.completionDate);
   const addresses = summary.properties.map((property) => property.proposedAddress).join(" · ");
 
-  // Styled after notion.com (see ../notion.com.md): one white sheet, neutral ink, two type sizes
-  // apart (the title, then 12-18px), and air instead of boxes.
+  // Two layers. The paper in the middle is the document: it is exactly what prints, so it holds
+  // only the figures and the OneSovereign mark. Everything around it (sidebar, toolbar, cover photo,
+  // the desk) is the app, and is hidden from the PDF.
   return (
-    <div className="rise-in mx-auto flex w-full max-w-4xl flex-col print:max-w-none">
-      <div className="flex items-center justify-between print:hidden">
-        <Link href={"/cases/" + caseId} className="btn btn-ghost -ml-3 !rounded-none text-[var(--color-muted)]">
-          ← Back to documents
+    <Desk caseId={caseId} caseName={caseRow.caseName} cover>
+      <div className="summary-toolbar sticky top-14 z-20 -mx-4 mb-8 flex items-center gap-3 lg:mb-14 px-4 py-2.5 sm:-mx-8 sm:px-8 lg:top-0 print:hidden">
+        <Link
+          href={"/cases/" + caseId}
+          className="group flex min-w-0 items-center gap-2 rounded-full py-1.5 pr-3 pl-2 text-sm text-[var(--color-ink-2)] transition-colors hover:bg-black/5"
+        >
+          <svg viewBox="0 0 16 16" width="14" height="14" fill="none" aria-hidden="true" className="shrink-0 transition-transform duration-200 group-hover:-translate-x-0.5">
+            <path d="M10 3.5 5.5 8l4.5 4.5" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+          <span className="truncate font-medium">{caseRow.caseName}</span>
+          <span className="hidden text-[var(--color-faint)] sm:inline">/ Executive summary</span>
         </Link>
-        <button type="button" onClick={() => window.print()} className="btn btn-primary !rounded-none">
+        <span className="ml-auto hidden text-xs text-[var(--color-muted)] sm:inline">A4 PDF · what you see below</span>
+        <button type="button" onClick={() => window.print()} className="btn btn-primary btn-sm group ml-auto shrink-0 sm:ml-0">
+          <svg viewBox="0 0 16 16" width="13" height="13" fill="none" aria-hidden="true" className="transition-transform duration-200 group-hover:translate-y-px">
+            <path d="M8 2.5v8M4.5 7 8 10.5 11.5 7M3 13.5h10" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
           Download PDF
         </button>
       </div>
 
-      <article className="mt-8 flex flex-col gap-16 print:mt-0 print:gap-4">
-        <header>
-          <div className="mb-12 overflow-hidden border border-[var(--color-frame)] print:mb-3">
-            <SummaryBanner className="block h-56 w-full print:h-36" />
-          </div>
-          <h1 className="display break-words">{caseRow.caseName}</h1>
-          {addresses && <p className="mt-4 text-lg leading-7">{addresses}</p>}
-          <p className="text-lg leading-7 text-[var(--color-muted)]">Executive summary, prepared {generatedOn}</p>
+      <article className="paper rise-in mx-auto flex max-w-[52rem] flex-col gap-12 px-6 pt-8 pb-10 sm:px-14 sm:pt-12 sm:pb-12 print:gap-4">
+        {/* Letterhead */}
+        <div className="flex items-center justify-between gap-4 border-b border-[var(--color-line)] pb-5 print:pb-3">
+          <Mark />
+          <p className="text-right text-xs leading-5 text-[var(--color-muted)]">
+            <span className="block font-medium text-[var(--color-ink)]">Executive summary</span>
+            Prepared {generatedOn}
+          </p>
+        </div>
 
-          <dl className="mt-10 grid grid-cols-2 gap-3 sm:grid-cols-4 print:mt-5 print:grid-cols-4">
-            <KeyFigure tint="bg-[#e7f1fb]" label="Purchase price" value={money(totalPrice)} />
-            <KeyFigure tint="bg-[#fdeedd]" label="Deposit paid" value={money(totalDeposit)} note={depositShare} />
-            <KeyFigure tint="bg-[#e3f3ea]" label="Annual income" value={money(totalIncome)} note={`${applicants.length} of ${caseRow.noOfApplicant} applicants`} />
+        <header className="-mt-2 print:-mt-1">
+          <h1 className="summary-title break-words">{caseRow.caseName}</h1>
+          {addresses && <p className="mt-3 text-lg leading-7 text-[var(--color-ink-2)] print:text-base">{addresses}</p>}
+
+          <dl className="mt-8 grid grid-cols-2 border border-[var(--color-frame)] sm:grid-cols-4 print:mt-4 print:grid-cols-4">
+            <KeyFigure tint="bg-deep-blue" label="Purchase price" value={money(totalPrice)} />
+            <KeyFigure tint="bg-deep-orange" label="Deposit paid" value={money(totalDeposit)} note={depositShare} />
             <KeyFigure
-              tint="bg-[#efeafc]"
+              tint="bg-deep-green"
+              label="Annual income"
+              value={money(totalIncome)}
+              note={`${applicants.length} of ${caseRow.noOfApplicant} applicants`}
+            />
+            <KeyFigure
+              tint="bg-deep-violet"
               label="Net worth"
               value={money(totalNetWorth)}
               note={`${statementCount} statement${statementCount === 1 ? "" : "s"}`}
@@ -227,7 +256,7 @@ export function CaseSummary() {
 
         {/* Every extracted field is listed, with "Not set" where there is none. */}
         <section className="break-inside-avoid">
-          <SectionTitle>Transaction</SectionTitle>
+          <SectionTitle number={1}>Transaction</SectionTitle>
           <div className="flex flex-col">
             {propertyRows.map((property, index) => (
               <dl key={property?.propertyId ?? index} className="break-inside-avoid">
@@ -254,7 +283,7 @@ export function CaseSummary() {
                 {guarantors.length === 0 ? (
                   "Not set"
                 ) : (
-                  <ul className="grid gap-x-6 gap-y-1 sm:grid-cols-2 print:grid-cols-2">
+                  <ul className="grid gap-x-6 gap-y-1 sm:grid-cols-2 print:grid-cols-2 print:gap-y-0.5">
                     {guarantors.map((name) => (
                       <li key={name}>{name}</li>
                     ))}
@@ -267,7 +296,7 @@ export function CaseSummary() {
 
         <section className="break-inside-avoid">
           <div className="flex flex-wrap items-baseline justify-between gap-x-4">
-            <SectionTitle>Borrowers</SectionTitle>
+            <SectionTitle number={2}>Borrowers</SectionTitle>
             <p className="mb-3 text-sm text-[var(--color-muted)] print:text-xs">
               {[
                 sharedStatement && sharedStatement + (households.length > 1 ? "s" : ""),
@@ -290,11 +319,84 @@ export function CaseSummary() {
           )}
         </section>
 
-        <footer className="text-sm text-[var(--color-muted)] print:text-xs">
-          Figures extracted from the uploaded documents. Annual income is line 15000 total income from the T1 / NOA.
+        <footer className="mt-2 flex flex-wrap items-end justify-between gap-x-6 gap-y-3 border-t border-[var(--color-line)] pt-5 text-xs leading-5 text-[var(--color-muted)] print:mt-0 print:pt-3">
+          <p className="max-w-md">
+            Figures extracted from the uploaded documents. Annual income is line 15000 total income from the T1 / NOA.
+          </p>
+          <span className="flex items-center gap-1.5 text-[var(--color-ink-2)]">
+            Prepared with <Mark small />
+          </span>
         </footer>
       </article>
+
+      <p className="mt-5 flex items-center justify-center gap-2 text-xs text-[var(--color-muted)] print:hidden">
+        <svg viewBox="0 0 16 16" width="13" height="13" fill="none" aria-hidden="true">
+          <path d="M4 1.75h5.5L12.5 4.75v9.5h-8.5z" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" />
+          <path d="M9.25 1.75v3.25h3.25" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" />
+        </svg>
+        The sheet above is exactly what the PDF contains.
+      </p>
+    </Desk>
+  );
+}
+
+// The app around the paper: the cases sidebar, a warm desk and, on screen only, the cover photo.
+function Desk({
+  caseId,
+  caseName,
+  cover = false,
+  children,
+}: {
+  caseId: string;
+  caseName?: string;
+  cover?: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="lg:grid lg:min-h-screen lg:grid-cols-[16.5rem_minmax(0,1fr)] print:block">
+      <CaseSidebar caseId={caseId} caseName={caseName} />
+      <div className="summary-desk relative min-w-0 px-4 pb-24 sm:px-8 print:bg-none print:p-0">
+        {cover && (
+          <div aria-hidden="true" className="summary-cover pointer-events-none absolute inset-x-0 top-0 h-96 overflow-hidden print:hidden">
+            <Image src={summaryPhoto} alt="" fill loading="eager" placeholder="blur" sizes="(min-width: 1024px) 80vw, 100vw" className="object-cover object-[50%_58%]" />
+          </div>
+        )}
+        <div className={"relative " + (cover ? "" : "pt-10 lg:pt-14 print:pt-0")}>{children}</div>
+      </div>
     </div>
+  );
+}
+
+function PaperSkeleton() {
+  return (
+    <div className="paper mx-auto flex max-w-[52rem] flex-col gap-6 px-6 py-10 sm:px-14" aria-label="Loading summary">
+      <div className="flex justify-between border-b border-[var(--color-line)] pb-5">
+        <span className="skeleton h-6 w-32" />
+        <span className="skeleton h-6 w-24" />
+      </div>
+      <span className="skeleton h-12 w-64" />
+      <span className="skeleton h-5 w-80" />
+      <span className="skeleton h-24 w-full" />
+      <span className="skeleton h-64 w-full" />
+    </div>
+  );
+}
+
+// The OneSovereign mark: it stays on the paper, so it is in every PDF.
+function Mark({ small = false }: { small?: boolean }) {
+  return (
+    <span className={"flex items-center font-semibold tracking-[-0.01em] text-[var(--color-ink)] " + (small ? "gap-1.5 text-xs" : "gap-2 text-[15px]")}>
+      <span
+        aria-hidden="true"
+        className={
+          "flex items-center justify-center bg-black font-semibold text-white " +
+          (small ? "h-4 w-4 rounded-[4px] text-[9px]" : "h-6 w-6 rounded-[7px] text-[11px]")
+        }
+      >
+        O
+      </span>
+      OneSovereign
+    </span>
   );
 }
 
@@ -302,23 +404,30 @@ function amount(value: string | null | undefined): string {
   return value === null || value === undefined ? "Not set" : money(value);
 }
 
+// A figure cell: a thin household-style colour rule on top, then label, value and note.
 function KeyFigure({ tint, label, value, note }: { tint: string; label: string; value: string; note?: string | null }) {
   return (
-    <div className={"p-4 print:p-3 " + tint}>
-      <dt className="text-sm text-[var(--color-muted)]">{label}</dt>
-      <dd className="mt-1 text-lg leading-7 font-medium tabular-nums">{value}</dd>
-      {note && <dd className="text-sm text-[var(--color-muted)] print:text-xs">{note}</dd>}
+    <div className="key-cell relative px-4 pt-5 pb-4 print:px-3 print:pt-3.5 print:pb-3">
+      <span aria-hidden="true" className={"absolute inset-x-0 top-0 h-[3px] " + tint} />
+      <dt className="text-xs text-[var(--color-muted)]">{label}</dt>
+      <dd className="mt-1.5 text-[22px] leading-7 font-semibold tracking-[-0.02em] tabular-nums print:text-lg">{value}</dd>
+      {note && <dd className="mt-0.5 text-xs text-[var(--color-muted)]">{note}</dd>}
     </div>
   );
 }
 
-function SectionTitle({ children }: { children: React.ReactNode }) {
-  return <h2 className="mb-3 text-base font-medium">{children}</h2>;
+function SectionTitle({ number, children }: { number: number; children: React.ReactNode }) {
+  return (
+    <h2 className="mb-3 flex items-baseline gap-2.5 text-base font-medium">
+      <span className="text-xs text-[var(--color-faint)] tabular-nums">{String(number).padStart(2, "0")}</span>
+      {children}
+    </h2>
+  );
 }
 
 function Detail({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div className="grid grid-cols-[minmax(7rem,11rem)_1fr] gap-4 border-b border-[var(--color-line)] py-3 text-sm leading-5 print:py-2">
+    <div className="grid grid-cols-[minmax(7rem,11rem)_1fr] gap-4 border-b border-[var(--color-line)] py-3 text-sm leading-5 print:py-[5px] print:text-xs">
       <dt className="text-[var(--color-muted)]">{label}</dt>
       <dd className="min-w-0 break-words tabular-nums">{children}</dd>
     </div>
@@ -352,7 +461,7 @@ function BorrowerTable({
     <div className="border border-[var(--color-frame)]">
       {/* Narrow screens scroll the table sideways rather than shrink it. */}
       <div className="overflow-x-auto print:overflow-visible">
-        <table className="w-full min-w-[48rem] border-collapse text-sm print:min-w-0 print:text-xs">
+        <table className="w-full min-w-[40rem] border-collapse text-sm print:min-w-0 print:text-xs">
           <thead>
             <tr className="bg-[#f6f5f4]">
               <th className={head + " text-left"}>Applicant</th>
@@ -374,13 +483,13 @@ function BorrowerTable({
                         <span
                           aria-hidden="true"
                           className={
-                            "flex h-8 w-8 shrink-0 items-center justify-center text-[11px] font-medium print:hidden " +
+                            "flex h-8 w-8 shrink-0 items-center justify-center text-[11px] font-medium text-white print:hidden " +
                             tint
                           }
                         >
                           {initials(member.name)}
                         </span>
-                        <span className="font-medium whitespace-nowrap print:whitespace-normal">{member.name}</span>
+                        <span className="font-medium">{member.name}</span>
                       </span>
                     </td>
                     <td className={cell + " border-t border-[var(--color-frame)] whitespace-nowrap text-[var(--color-muted)]"}>

@@ -1,49 +1,63 @@
-// The "Extracted" panel shown beside each upload card, with the fields read from that document.
+// What was read from each document, shown under its upload on the case page.
 
 import type { CSSProperties } from "react";
 
 import { formatCad } from "@/lib/format";
 import type { Application, FinancialRecord, Property } from "@/lib/types";
 
+import { ART } from "./landing-art";
+
 function delay(index: number): CSSProperties {
   return { "--i": index } as CSSProperties;
 }
 
+// Each applicant keeps one colour everywhere on the case page.
+const PEOPLE = [ART.blue, ART.coral, ART.green, ART.yellow, ART.purple, ART.orange];
+export function personColor(index: number) {
+  return PEOPLE[index % PEOPLE.length];
+}
+
+// "ANDRES EDUARDO VARHOLA TROYA" -> "AT".
+export function initials(name: string) {
+  const words = name.trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return "?";
+  const first = words[0].charAt(0);
+  const last = words.length > 1 ? words[words.length - 1].charAt(0) : "";
+  return (first + last).toUpperCase();
+}
+
+export function PersonDot({ name, index, size = 24 }: { name: string; index: number; size?: number }) {
+  return (
+    <span
+      title={name}
+      className="flex shrink-0 items-center justify-center rounded-full font-semibold text-white ring-2 ring-white"
+      style={{ width: size, height: size, fontSize: Math.round(size * 0.38), background: personColor(index) }}
+    >
+      {initials(name)}
+    </span>
+  );
+}
+
+// One white sheet: a warm header strip, then the fields.
 export function ExtractedPanel({
-  empty,
-  emptyText,
+  label = "Extracted",
   action,
   children,
 }: {
-  empty: boolean;
-  emptyText: string;
+  label?: string;
   action?: React.ReactNode;
   children?: React.ReactNode;
 }) {
   return (
-    <div className="flex h-full flex-col gap-3 rounded-xl bg-[var(--color-warm-2)] p-5 ring-1 ring-[var(--color-frame)]">
-      <div className="flex min-h-8 items-center justify-between gap-2">
-        <h3 className="flex items-center gap-2 text-xs font-medium text-[var(--color-muted)]">
-          <span
-            className={
-              "h-1.5 w-1.5 rounded-full transition-colors duration-300 " +
-              (empty ? "bg-[rgba(0,0,0,0.2)]" : "bg-[var(--color-art-green)]")
-            }
-          />
-          {empty ? "Waiting for documents" : "Extracted"}
-        </h3>
+    <div className="results rise-in">
+      <div className="flex h-10 items-center justify-between gap-2 border-b border-[var(--color-frame)] bg-[var(--color-warm-2)] px-4">
+        <p className="flex items-center gap-2 text-xs font-medium text-[var(--color-muted)]">
+          <span className="h-1.5 w-1.5 rounded-full" style={{ background: ART.green }} aria-hidden="true" />
+          {label}
+        </p>
         {action}
       </div>
-      {empty ? (
-        <div className="flex flex-1 flex-col justify-center gap-2.5 px-1 py-4" aria-label={emptyText}>
-          <div className="h-2.5 w-3/4 rounded-full bg-[var(--color-sand)]" />
-          <div className="h-2.5 w-1/2 rounded-full bg-[var(--color-sand)]" />
-          <div className="h-2.5 w-2/3 rounded-full bg-[var(--color-sand)]" />
-          <p className="mt-2 text-sm text-[var(--color-muted)]">{emptyText}</p>
-        </div>
-      ) : (
-        <div className="rise-in rounded-lg bg-white px-4 py-1 ring-1 ring-[var(--color-line)]">{children}</div>
-      )}
+      <div className="results-body">{children}</div>
     </div>
   );
 }
@@ -56,12 +70,11 @@ export function ApplicantNames({ applications }: { applications: Application[] }
         <li
           key={application.applicationId}
           style={delay(index)}
-          className="flex items-center gap-3 border-t border-[var(--color-line)] py-2.5 first:border-t-0"
+          className="row flex items-center gap-3 border-t border-[var(--color-line)] px-4 py-2.5 first:border-t-0"
         >
-          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--color-warm)] text-xs text-[var(--color-muted)] tabular-nums">
-            {index + 1}
-          </span>
-          <span className="font-medium">{application.name}</span>
+          <PersonDot name={application.name} index={index} />
+          <span className="min-w-0 flex-1 truncate font-medium">{application.name}</span>
+          <span className="text-xs text-[var(--color-faint)] tabular-nums">Applicant {index + 1}</span>
         </li>
       ))}
     </ol>
@@ -85,18 +98,18 @@ export function NetWorthFields({ records }: { records: FinancialRecord[] }) {
       <tbody className="stagger">
         {records.map((record, index) => (
           <tr key={record.financialRecordId} style={delay(index)} className={ROW + " align-top"}>
-            <td className="py-2.5 pr-2">
+            <td className="py-3 pr-2">
               <div className="font-medium">{record.applicantName}</div>
               {record.secondaryApplicants.map((applicant) => (
-                <div key={applicant.applicationId} className="text-[var(--color-muted)]">
+                <div key={applicant.applicationId} className="mt-0.5 text-[var(--color-muted)]">
                   + {applicant.name}
                 </div>
               ))}
             </td>
-            <td className="py-2.5 pr-2">
+            <td className="py-3 pr-2">
               <span className="chip">{record.netWorthType === "COMBINED" ? "Combined" : "Individual"}</span>
             </td>
-            <td className="py-2.5 text-right font-medium whitespace-nowrap tabular-nums">{formatCad(record.netWorth)}</td>
+            <td className="py-3 text-right font-medium whitespace-nowrap tabular-nums">{formatCad(record.netWorth)}</td>
           </tr>
         ))}
       </tbody>
@@ -117,14 +130,22 @@ export function CreditScoreFields({ applications }: { applications: Application[
       <tbody className="stagger">
         {applications.map((application, index) => (
           <tr key={application.applicationId} style={delay(index)} className={ROW}>
-            <td className="py-2.5 pr-2 font-medium">{application.name}</td>
+            <td className="py-2.5 pr-2">
+              <span className="flex items-center gap-3">
+                <PersonDot name={application.name} index={index} size={20} />
+                <span className="font-medium">{application.name}</span>
+              </span>
+            </td>
             <td className="py-2.5">
               <div className="flex items-center justify-end gap-3">
                 {application.creditScore !== null && (
-                  <span className="hidden h-1 w-16 overflow-hidden rounded-full bg-[var(--color-sand)] sm:block">
+                  <span className="hidden h-1.5 w-20 overflow-hidden rounded-full bg-[var(--color-sand)] sm:block" aria-hidden="true">
                     <span
-                      className="block h-full rounded-full bg-black"
-                      style={{ width: `${Math.max(0, Math.min(100, ((application.creditScore - 300) / 600) * 100))}%` }}
+                      className="bar-grow block h-full rounded-full bg-[var(--color-ink)]"
+                      style={{
+                        ...delay(index),
+                        width: `${Math.max(0, Math.min(100, ((application.creditScore - 300) / 600) * 100))}%`,
+                      }}
                     />
                   </span>
                 )}
@@ -143,7 +164,7 @@ export function AppraisalFields({ properties }: { properties: Property[] }) {
   return (
     <ul className="stagger flex flex-col text-sm">
       {properties.map((property, index) => (
-        <li key={property.propertyId} style={delay(index)} className={"flex flex-col gap-1.5 py-3 first:border-t-0 " + ROW}>
+        <li key={property.propertyId} style={delay(index)} className={"row flex flex-col gap-2 px-4 py-3.5 first:border-t-0 " + ROW}>
           <Field label="Proposed address" value={property.proposedAddress} />
           <Field label="Legal address" value={property.legalAddress ?? "—"} />
         </li>
@@ -162,13 +183,13 @@ export function CpsFields({
 }) {
   return (
     <div className="flex flex-col text-sm">
-      <div className="flex flex-wrap items-center justify-between gap-2 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
         <span className="text-[var(--color-muted)]">Completion date</span>
         {completionDate}
       </div>
       <ul className="stagger flex flex-col">
         {properties.map((property, index) => (
-          <li key={property.propertyId} style={delay(index)} className={"flex flex-col gap-1.5 py-3 " + ROW}>
+          <li key={property.propertyId} style={delay(index)} className={"row flex flex-col gap-2 px-4 py-3.5 " + ROW}>
             <span className="font-medium">{property.proposedAddress}</span>
             <Field label="Purchase price" value={formatCad(property.purchasePrice)} />
             <Field label="Deposit given" value={formatCad(property.depositGiven)} />

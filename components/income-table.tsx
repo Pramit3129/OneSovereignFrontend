@@ -6,6 +6,7 @@ import { errorMessage, updateApplication } from "@/lib/api";
 import { formatCad, formatTaxYear } from "@/lib/format";
 import type { Application, ApplicationUpdate } from "@/lib/types";
 
+import { PersonDot } from "./extracted-panels";
 import { useToast } from "./toast-provider";
 
 type Props = {
@@ -21,13 +22,13 @@ export function IncomeTable({ applications, onSaved }: Props) {
         <tr>
           <th className="pt-3 pb-2 font-medium">Applicant</th>
           <th className="pt-3 pb-2 font-medium">Annual income</th>
-          <th className="pt-3 pb-2 font-medium">Tax year</th>
+          <th className="hidden pt-3 pb-2 font-medium sm:table-cell">Tax year</th>
           <th className="pt-3 pb-2" />
         </tr>
       </thead>
       <tbody>
-        {applications.map((application) => (
-          <IncomeRow key={application.applicationId} application={application} onSaved={onSaved} />
+        {applications.map((application, index) => (
+          <IncomeRow key={application.applicationId} application={application} index={index} onSaved={onSaved} />
         ))}
       </tbody>
     </table>
@@ -36,9 +37,11 @@ export function IncomeTable({ applications, onSaved }: Props) {
 
 function IncomeRow({
   application,
+  index,
   onSaved,
 }: {
   application: Application;
+  index: number;
   onSaved: (application: Application) => void;
 }) {
   const toast = useToast();
@@ -94,10 +97,13 @@ function IncomeRow({
 
   if (editing) {
     return (
-      <tr className="border-t border-[var(--color-line)] align-middle">
-        <td className="py-2.5 pr-2 font-medium">{application.name}</td>
+      <tr className="border-t border-[var(--color-line)] bg-[var(--color-warm-2)] align-middle">
+        <td className="py-2.5 pr-2">
+          <NameCell name={application.name} index={index} />
+        </td>
         <td className="py-2.5 pr-2">
           <input
+            autoFocus
             type="number"
             min={0}
             step="0.01"
@@ -105,10 +111,20 @@ function IncomeRow({
             onChange={(event) => setIncome(event.target.value)}
             placeholder="85000"
             aria-label="Annual income"
-            className="input input-sm w-28"
+            className="input input-sm w-24 sm:w-28"
+          />
+          {/* On phones the tax year sits under the income: there is no room for its own column. */}
+          <input
+            type="number"
+            step={1}
+            value={taxYear}
+            onChange={(event) => setTaxYear(event.target.value)}
+            placeholder="2024"
+            aria-label="Tax year"
+            className="input input-sm mt-1.5 w-24 sm:hidden"
           />
         </td>
-        <td className="py-2.5 pr-2">
+        <td className="hidden py-2.5 pr-2 sm:table-cell">
           <input
             type="number"
             step={1}
@@ -120,22 +136,24 @@ function IncomeRow({
           />
         </td>
         <td className="py-2.5 text-right whitespace-nowrap">
-          <button
-            type="button"
-            onClick={save}
-            disabled={saving}
-            className="btn btn-primary btn-sm"
-          >
-            {saving ? "Saving…" : "Save"}
-          </button>
-          <button
-            type="button"
-            onClick={() => setEditing(false)}
-            disabled={saving}
-            className="btn btn-ghost btn-sm ml-1"
-          >
-            Cancel
-          </button>
+          <div className="flex flex-col items-end gap-1 sm:flex-row sm:justify-end">
+            <button
+              type="button"
+              onClick={save}
+              disabled={saving}
+              className="btn btn-primary btn-sm"
+            >
+              {saving ? "Saving…" : "Save"}
+            </button>
+            <button
+              type="button"
+              onClick={() => setEditing(false)}
+              disabled={saving}
+              className="btn btn-ghost btn-sm"
+            >
+              Cancel
+            </button>
+          </div>
         </td>
       </tr>
     );
@@ -143,14 +161,45 @@ function IncomeRow({
 
   return (
     <tr className="border-t border-[var(--color-line)] align-middle">
-      <td className="py-2.5 pr-2 font-medium">{application.name}</td>
-      <td className="py-2.5 pr-2 font-medium tabular-nums">{formatCad(application.annualIncome)}</td>
-      <td className="py-2.5 pr-2 whitespace-nowrap">{application.taxYear === null ? <span className="text-[var(--color-faint)]">—</span> : <span className="chip">{formatTaxYear(application.taxYear)}</span>}</td>
+      <td className="py-2.5 pr-2">
+        <NameCell name={application.name} index={index} />
+      </td>
+      <td className="py-2.5 pr-2 whitespace-nowrap">
+        <span className="font-medium tabular-nums">
+          {formatCad(application.annualIncome)}
+        </span>
+        {application.taxYear !== null && (
+          <span className="mt-0.5 block text-xs text-[var(--color-muted)] sm:hidden">
+            {formatTaxYear(application.taxYear)}
+          </span>
+        )}
+      </td>
+      <td className="hidden py-2.5 pr-2 whitespace-nowrap sm:table-cell">
+        {application.taxYear === null ? (
+          <span className="text-[var(--color-faint)]">—</span>
+        ) : (
+          <span className="chip">{formatTaxYear(application.taxYear)}</span>
+        )}
+      </td>
       <td className="py-2.5 text-right">
-        <button type="button" onClick={startEditing} className="btn btn-ghost btn-sm">
+        <button
+          type="button"
+          onClick={startEditing}
+          className="btn btn-ghost btn-sm row-action"
+          aria-label={"Edit " + application.name}
+        >
           Edit
         </button>
       </td>
     </tr>
+  );
+}
+
+function NameCell({ name, index }: { name: string; index: number }) {
+  return (
+    <span className="flex items-center gap-3">
+      <PersonDot name={name} index={index} size={20} />
+      <span className="font-medium">{name}</span>
+    </span>
   );
 }

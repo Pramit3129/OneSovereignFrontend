@@ -19,9 +19,16 @@ import {
   uploadCreditScores,
   uploadPnw,
 } from "@/lib/api";
+import { formatCadWhole, formatUtcDate, formatUtcDateLong, sumAmounts } from "@/lib/format";
 import type { AnnualIncomeResult, Application, Case, FinancialRecord, Property } from "@/lib/types";
+import closingDoodle from "@/public/illustrations/doodles/closing.svg";
+import emptyDoodle from "@/public/illustrations/doodles/empty-cases.svg";
+import readerDoodle from "@/public/illustrations/doodles/hero-reader.svg";
 
+import { CaseSidebar, CaseStrip, type OutlineItem } from "./case-outline";
+import { CaseStatus, DocumentsOverview, type KeyFigure, KeyFigures, type OverviewRow } from "./case-overview";
 import { CompletionDateField } from "./completion-date-field";
+import { type DocState, DocumentBlock } from "./document-block";
 import {
   ApplicantNames,
   AppraisalFields,
@@ -29,10 +36,11 @@ import {
   CreditScoreFields,
   ExtractedPanel,
   NetWorthFields,
+  PersonDot,
 } from "./extracted-panels";
-import { FileDropzone } from "./file-dropzone";
 import { IncomeTable } from "./income-table";
-import { CheckGlyph, DocIcon, EmptyCasesIllustration, SummaryIllustration } from "./illustrations";
+import { type DocKind, Doodle } from "./landing-art";
+import { Arrow, Reveal } from "./motion";
 import { useToast } from "./toast-provider";
 
 type UploadKey = "applications" | "pnw" | "credit-scores" | "annual-incomes" | "appraisal" | "cps";
@@ -59,6 +67,8 @@ export function CaseView() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [busy, setBusy] = useState<Partial<Record<UploadKey, boolean>>>({});
   const [deletingApplicants, setDeletingApplicants] = useState(false);
+  // "Expand all" / "Collapse all" for the document blocks; each press bumps n.
+  const [bulk, setBulk] = useState<{ open: boolean; n: number }>({ open: false, n: 0 });
 
   useEffect(() => {
     let cancelled = false;
@@ -170,11 +180,8 @@ export function CaseView() {
   }
 
   async function handleDeleteApplicants() {
+    // Confirmed in place by <DeleteApplicants> before this runs.
     if (deletingApplicants) return;
-    const confirmed = window.confirm(
-      "Delete all applicants on this case? Their credit scores, incomes and net worth records are removed too.",
-    );
-    if (!confirmed) return;
 
     setDeletingApplicants(true);
     try {
@@ -199,27 +206,30 @@ export function CaseView() {
 
   if (loadError) {
     return (
-      <div className="frame mx-auto flex max-w-md flex-col items-center gap-3 px-6 py-12 text-center">
-        <EmptyCasesIllustration className="w-40" />
-        <p className="font-medium">{loadError}</p>
-        <Link href="/" className="btn btn-secondary">
-          ← Back to cases
-        </Link>
-      </div>
+      <Shell sidebar={<CaseSidebar caseId={caseId} />}>
+        <div className="stage mx-auto mt-6 flex max-w-lg flex-col items-center px-6 py-14 text-center">
+          <div className="doodle-in w-40">
+            <Doodle src={emptyDoodle} />
+          </div>
+          <p className="mt-6 text-lg font-medium">{loadError}</p>
+          <Link href="/#cases" className="btn btn-primary group mt-6">
+            Back to cases <Arrow />
+          </Link>
+        </div>
+      </Shell>
     );
   }
 
   if (!caseRow) {
     return (
-      <div className="flex flex-col gap-6" aria-label="Loading case">
-        <div className="skeleton h-4 w-24" />
-        <div className="skeleton h-10 w-72" />
-        <div className="skeleton h-2 w-full" />
-        <div className="grid gap-4 lg:grid-cols-2">
-          <div className="skeleton h-56" />
-          <div className="skeleton h-56" />
+      <Shell sidebar={<CaseSidebar caseId={caseId} />}>
+        <div className="flex flex-col gap-5" aria-label="Loading case">
+          <div className="skeleton h-4 w-32" />
+          <div className="skeleton h-12 w-80 max-w-full" />
+          <div className="skeleton h-24 w-full max-w-xl" />
+          <div className="skeleton mt-8 h-72 w-full" />
         </div>
-      </div>
+      </Shell>
     );
   }
 
@@ -240,251 +250,558 @@ export function CaseView() {
   const incomeDone = applications.some((application) => application.annualIncome !== null);
   const cpsDone = properties.some((property) => property.purchasePrice !== null) || caseRow.completionDate !== null;
 
-  // Progress across the six documents, for the tracker in the header.
+  // Progress across the six documents, for the header and the outline.
   const documentsDone = [hasApplicants, hasPnw, creditDone, incomeDone, hasProperties, cpsDone].filter(Boolean).length;
   const step3Count = [creditDone, incomeDone, hasProperties, cpsDone].filter(Boolean).length;
+  const summaryHref = "/cases/" + caseId + "/summary";
+
+  function stateOf(key: UploadKey, done: boolean, lockedHint?: string): DocState {
+    if (busy[key]) return "busy";
+    if (lockedHint) return "locked";
+    return done ? "done" : "todo";
+  }
+
+  const outline: OutlineItem[] = [
+    { id: "doc-applications", label: "Mortgage applications", short: "Applications", step: 1, state: stateOf("applications", hasApplicants) },
+    {
+      id: "doc-pnw",
+      label: "Personal net worth",
+      short: "Net worth",
+      step: 2,
+      state: stateOf("pnw", hasPnw, hasApplicants ? undefined : "locked"),
+    },
+    { id: "doc-credit", label: "Credit bureau", short: "Credit", step: 3, state: stateOf("credit-scores", creditDone, step3Hint) },
+    { id: "doc-income", label: "T1 / NOA", short: "T1 / NOA", step: 3, state: stateOf("annual-incomes", incomeDone, step3Hint) },
+    { id: "doc-appraisal", label: "Appraisal", short: "Appraisal", step: 3, state: stateOf("appraisal", hasProperties, step3Hint) },
+    { id: "doc-cps", label: "Purchase contract", short: "Contract", step: 3, state: stateOf("cps", cpsDone, cpsHint) },
+  ];
+
+  // The few words each overview row shows once its document is read.
+  const totalNetWorth = sumAmounts(financialRecords.map((record) => record.netWorth));
+  const totalIncome = sumAmounts(applications.map((application) => application.annualIncome));
+  const totalPrice = sumAmounts(properties.map((property) => property.purchasePrice));
+  const totalDeposit = sumAmounts(properties.map((property) => property.depositGiven));
+  const scores = applications.flatMap((application) => (application.creditScore === null ? [] : [application.creditScore]));
+  const taxYears = Array.from(new Set(applications.flatMap((application) => (application.taxYear === null ? [] : [application.taxYear])))).sort();
+  const withIncome = applications.filter((application) => application.annualIncome !== null).length;
+
+  const waitingFor = !hasApplicants ? "Waiting for applications" : !hasPnw ? "Waiting for net worth" : undefined;
+  const values: Record<string, { value?: string; note: string }> = {
+    "doc-applications": {
+      value:
+        applications.length < caseRow.noOfApplicant
+          ? `${applications.length} of ${caseRow.noOfApplicant} applicants`
+          : applications.length <= 2
+            ? applications.map((application) => application.name).join(" and ")
+            : `${applications.length} applicants`,
+      note: "Not uploaded",
+    },
+    "doc-pnw": {
+      value:
+        totalNetWorth === null
+          ? undefined
+          : financialRecords.length === 1
+            ? `${formatCadWhole(totalNetWorth)} ${financialRecords[0].netWorthType === "COMBINED" ? "combined" : "individual"}`
+            : `${formatCadWhole(totalNetWorth)} · ${financialRecords.length} statements`,
+      note: hasApplicants ? "Not uploaded" : "Waiting for applications",
+    },
+    "doc-credit": {
+      value: scores.length <= 2 ? scores.join(" · ") : `${Math.min(...scores)}–${Math.max(...scores)}`,
+      note: waitingFor ?? "Not uploaded",
+    },
+    "doc-income": {
+      value:
+        totalIncome === null
+          ? undefined
+          : `${formatCadWhole(totalIncome)}${taxYears.length > 0 ? " · " + (taxYears.length === 1 ? taxYears[0] : `${taxYears[0]}–${taxYears[taxYears.length - 1]}`) : ""}`,
+      note: waitingFor ?? "Not uploaded",
+    },
+    "doc-appraisal": {
+      value: hasProperties ? properties[0].proposedAddress + (properties.length > 1 ? ` +${properties.length - 1}` : "") : undefined,
+      note: waitingFor ?? "Not uploaded",
+    },
+    "doc-cps": {
+      value:
+        totalPrice !== null
+          ? formatCadWhole(totalPrice)
+          : caseRow.completionDate
+            ? "Completes " + formatUtcDate(caseRow.completionDate)
+            : undefined,
+      note: waitingFor ?? (hasProperties ? "Not uploaded" : "Waiting for appraisal"),
+    },
+  };
+  const KINDS: Record<string, DocKind> = {
+    "doc-applications": "applications",
+    "doc-pnw": "pnw",
+    "doc-credit": "credit",
+    "doc-income": "income",
+    "doc-appraisal": "appraisal",
+    "doc-cps": "cps",
+  };
+  const nextId = outline.find((item) => item.state === "todo")?.id;
+  const overview: OverviewRow[] = outline.map((item) => ({
+    id: item.id,
+    kind: KINDS[item.id],
+    label: item.label,
+    short: item.short,
+    state: item.state,
+    next: item.id === nextId,
+    ...values[item.id],
+  }));
+
+  const figures: KeyFigure[] = [
+    {
+      label: "Purchase price",
+      value: totalPrice,
+      note: totalPrice === null ? "From the contract" : properties.length > 1 ? `${properties.length} properties` : "From the contract",
+    },
+    {
+      label: "Deposit",
+      value: totalDeposit,
+      note:
+        totalDeposit !== null && totalPrice
+          ? `${((totalDeposit / totalPrice) * 100).toFixed(1)}% of the price`
+          : "From the contract",
+    },
+    {
+      label: "Annual income",
+      value: totalIncome,
+      note: totalIncome === null ? "From the T1 / NOA" : `${withIncome} of ${applications.length} applicants`,
+    },
+    {
+      label: "Net worth",
+      value: totalNetWorth,
+      note:
+        totalNetWorth === null
+          ? "From the statements"
+          : `${financialRecords.length} statement${financialRecords.length === 1 ? "" : "s"}`,
+    },
+  ];
 
   return (
-    <div className="flex flex-col gap-16">
-      <header className="rise-in flex flex-col gap-6">
-        <Link href="/" className="btn btn-ghost -ml-3 w-fit text-[var(--color-muted)]">
-          ← All cases
-        </Link>
-        <div className="flex flex-wrap items-end justify-between gap-6">
-          <div className="flex flex-col gap-2">
-            <h1 className="display">{caseRow.caseName}</h1>
-            <div className="flex flex-wrap items-center gap-2 text-sm text-[var(--color-muted)]">
-              <span className="chip">
-                {applications.length} of {caseRow.noOfApplicant} applicants
-              </span>
-              <span className="chip">AI cost ${Number(caseRow.aiCost).toFixed(4)} USD</span>
-            </div>
-          </div>
-          <div className="flex w-full max-w-xs flex-col gap-2">
-            <div className="flex items-baseline justify-between text-sm">
-              <span className="text-[var(--color-muted)]">Documents processed</span>
-              <span className="font-medium tabular-nums">{documentsDone} / 6</span>
-            </div>
-            <div className="flex gap-1">
-              {[0, 1, 2, 3, 4, 5].map((index) => (
-                <span
-                  key={index}
-                  className={
-                    "h-1.5 flex-1 rounded-full transition-colors duration-500 " +
-                    (index < documentsDone ? "bg-black" : "bg-[var(--color-sand)]")
-                  }
-                  style={{ transitionDelay: `${index * 60}ms` }}
-                />
-              ))}
-            </div>
-          </div>
-        </div>
-      </header>
+    <Shell sidebar={<CaseSidebar caseId={caseRow.caseId} caseName={caseRow.caseName} items={outline} />}>
+      <div>
+        <header className="rise-in">
+          <nav aria-label="Breadcrumb" className="flex items-center gap-1 text-sm text-[var(--color-muted)]">
+            <Link href="/#cases" className="nav-link -ml-2.5">
+              Cases
+            </Link>
+            <span className="text-[var(--color-faint)]" aria-hidden="true">
+              /
+            </span>
+            <span className="truncate px-1.5 text-[var(--color-ink-2)]">{caseRow.caseName}</span>
+          </nav>
 
-      <StepSection
-        number={1}
-        title="Applications"
-        subtitle="Who is applying. Everything else is matched to these names."
-        done={hasApplicants}
-      >
-        <StepRow>
-          <FileDropzone
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-4">
+            <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
+              <h1 className="case-title min-w-0 break-words">{caseRow.caseName}</h1>
+              <CaseStatus read={documentsDone} total={6} busy={anyUploadRunning} />
+            </div>
+            <Link
+              href={summaryHref}
+              aria-disabled={!hasApplicants}
+              tabIndex={hasApplicants ? undefined : -1}
+              className={"btn btn-primary group " + (hasApplicants ? "" : "pointer-events-none opacity-35")}
+            >
+              <SummaryIcon />
+              View summary
+            </Link>
+          </div>
+
+          <dl className="mt-6 grid max-w-2xl grid-cols-[7.25rem_minmax(0,1fr)] gap-y-0.5 text-[15px] sm:grid-cols-[8.5rem_minmax(0,1fr)]">
+            <Property label="Applicants" icon={<PeopleIcon />}>
+              {hasApplicants ? (
+                <>
+                  <span className="flex -space-x-1.5">
+                    {applications.slice(0, 6).map((application, index) => (
+                      <PersonDot key={application.applicationId} name={application.name} index={index} size={24} />
+                    ))}
+                  </span>
+                  <span className="min-w-0 truncate">
+                    {applications.length <= 2
+                      ? applications.map((application) => application.name).join(", ")
+                      : `${applications.length} applicants`}
+                    {applications.length < caseRow.noOfApplicant && (
+                      <span className="text-[var(--color-faint)]"> · {caseRow.noOfApplicant} expected</span>
+                    )}
+                  </span>
+                </>
+              ) : (
+                <span className="text-[var(--color-faint)]">
+                  {caseRow.noOfApplicant} expected · read from the applications
+                </span>
+              )}
+            </Property>
+            <Property label="Completion" icon={<CalendarIcon />}>
+              {caseRow.completionDate ? (
+                formatUtcDateLong(caseRow.completionDate)
+              ) : (
+                <span className="text-[var(--color-faint)]">Read from the purchase contract</span>
+              )}
+            </Property>
+            <Property label="AI cost" icon={<CoinIcon />}>
+              <span className="text-[var(--color-muted)] tabular-nums">${Number(caseRow.aiCost).toFixed(4)} USD</span>
+            </Property>
+          </dl>
+        </header>
+
+        <DocumentsOverview rows={overview} />
+        <KeyFigures figures={figures} />
+
+        <div className="mt-20 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+          <div>
+            <h2 className="text-[26px] leading-tight font-medium tracking-[-0.025em]">Upload and review</h2>
+            <p className="mt-1.5 text-sm text-[var(--color-muted)]">
+              Drop files on a document to read it, or to replace what was read. Click a document to fold it.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setBulk((current) => ({ open: !current.open, n: current.n + 1 }))}
+            className="btn btn-secondary btn-sm"
+          >
+            <svg viewBox="0 0 16 16" width="13" height="13" fill="none" aria-hidden="true">
+              {bulk.open ? (
+                <path d="M5 3.5 8 6.5l3-3M5 12.5l3-3 3 3" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+              ) : (
+                <path d="M5 6 8 3l3 3M5 10l3 3 3-3" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+              )}
+            </svg>
+            {bulk.open ? "Collapse all" : "Expand all"}
+          </button>
+        </div>
+
+        <CaseStrip items={outline} />
+
+        <StepLabel number={1} done={hasApplicants} text="Who is applying. Everything else is matched to these names." />
+        <Reveal>
+          <DocumentBlock
+            id="doc-applications"
+            summary={values["doc-applications"].value}
+            bulk={bulk}
+            kind="applications"
             title="Mortgage applications"
-            description={`Reads the applicant names. Expects ${caseRow.noOfApplicant} applicant(s).`}
-            disabled={hasApplicants}
-            disabledHint="Applicants are already extracted. Delete them to upload again."
-            doneLabel={hasApplicants ? "Done" : undefined}
+            description={`Reads the applicant names. Expects ${caseRow.noOfApplicant} applicant${caseRow.noOfApplicant === 1 ? "" : "s"}.`}
+            done={hasApplicants}
+            reuploadHint={hasApplicants ? "Delete the applicants to upload the applications again." : undefined}
             busy={!!busy.applications}
             onUpload={handleApplications}
             onInvalid={toast.showError}
-            icon={<DocIcon kind="applications" />}
-          />
-          <ExtractedPanel
-            empty={!hasApplicants}
             emptyText="Applicant names appear here after the upload."
             action={
               hasApplicants && (
-                <button
-                  type="button"
-                  onClick={handleDeleteApplicants}
-                  disabled={deletingApplicants || anyUploadRunning}
-                  className="btn btn-danger btn-sm"
-                >
-                  {deletingApplicants ? "Deleting…" : "Delete applicants"}
-                </button>
+                <DeleteApplicants
+                  count={applications.length}
+                  deleting={deletingApplicants}
+                  disabled={anyUploadRunning}
+                  onConfirm={handleDeleteApplicants}
+                />
               )
             }
           >
-            <ApplicantNames applications={applications} />
-          </ExtractedPanel>
-        </StepRow>
-      </StepSection>
+            {hasApplicants && (
+              <ExtractedPanel>
+                <ApplicantNames applications={applications} />
+              </ExtractedPanel>
+            )}
+          </DocumentBlock>
+        </Reveal>
 
-      <StepSection
-        number={2}
-        title="Personal Net Worth"
-        subtitle="Net worth per statement, and who each combined statement covers."
-        done={hasPnw}
-      >
-        <StepRow>
-          <FileDropzone
-            title="Personal Net Worth (PNW)"
+        <StepLabel number={2} done={hasPnw} text="Net worth per statement, and who each combined statement covers." />
+        <Reveal>
+          <DocumentBlock
+            id="doc-pnw"
+            summary={values["doc-pnw"].value}
+            bulk={bulk}
+            kind="pnw"
+            title="Personal net worth"
             description="Reads each statement's net worth. Uploading again replaces the previous result."
-            disabled={!hasApplicants}
-            disabledHint="Upload the applications (step 1) first."
-            doneLabel={hasPnw ? "Done" : undefined}
+            done={hasPnw}
+            lockedHint={hasApplicants ? undefined : "Upload the applications (step 1) first."}
             busy={!!busy.pnw}
             onUpload={handlePnw}
             onInvalid={toast.showError}
-            icon={<DocIcon kind="pnw" />}
-          />
-          <ExtractedPanel empty={!hasPnw} emptyText="Net worth per statement appears here after the upload.">
-            <NetWorthFields records={financialRecords} />
-          </ExtractedPanel>
-        </StepRow>
-      </StepSection>
+            emptyText="Net worth per statement appears here after the upload."
+          >
+            {hasPnw && (
+              <ExtractedPanel>
+                <NetWorthFields records={financialRecords} />
+              </ExtractedPanel>
+            )}
+          </DocumentBlock>
+        </Reveal>
 
-      <StepSection
-        number={3}
-        title="Supporting documents"
-        subtitle={`Credit, income and property. ${step3Count} of 4 done.`}
-        done={step3Count === 4}
-      >
-        <div className="flex flex-col gap-6">
-          <StepRow>
-            <FileDropzone
+        <StepLabel number={3} done={step3Count === 4} text={`Credit, income and property. ${step3Count} of 4 done.`} />
+        <div className="divide-y divide-[var(--color-line)]">
+          <Reveal>
+            <DocumentBlock
+              id="doc-credit"
+              summary={values["doc-credit"].value}
+              bulk={bulk}
+              kind="credit"
               title="Credit bureau"
               description="Reads each applicant's credit score (Equifax, TransUnion)."
-              disabled={!!step3Hint}
-              disabledHint={step3Hint}
-              doneLabel={creditDone ? "Done" : undefined}
+              done={creditDone}
+              lockedHint={step3Hint}
               busy={!!busy["credit-scores"]}
               onUpload={handleCreditScores}
               onInvalid={toast.showError}
-              icon={<DocIcon kind="credit" />}
-            />
-            <ExtractedPanel empty={!creditDone} emptyText="Credit scores appear here after the upload.">
-              <CreditScoreFields applications={applications} />
-            </ExtractedPanel>
-          </StepRow>
+              emptyText="Credit scores appear here after the upload."
+            >
+              {creditDone && (
+                <ExtractedPanel>
+                  <CreditScoreFields applications={applications} />
+                </ExtractedPanel>
+              )}
+            </DocumentBlock>
+          </Reveal>
 
-          <StepRow>
-            <FileDropzone
-              title="Upload T1 / NOA"
+          <Reveal>
+            <DocumentBlock
+              id="doc-income"
+              summary={values["doc-income"].value}
+              bulk={bulk}
+              kind="income"
+              title="T1 / NOA"
               description="Reads line 15000 total income. Newest tax year wins; an NOA wins over a T1 for the same year."
-              disabled={!!step3Hint}
-              disabledHint={step3Hint}
-              doneLabel={incomeDone ? "Done" : undefined}
+              done={incomeDone}
+              lockedHint={step3Hint}
               busy={!!busy["annual-incomes"]}
               onUpload={handleAnnualIncomes}
               onInvalid={toast.showError}
-              icon={<DocIcon kind="income" />}
-            />
-            <ExtractedPanel empty={!hasApplicants} emptyText="Annual income and tax year appear here after the upload.">
-              <IncomeTable applications={applications} onSaved={handleApplicationSaved} />
-            </ExtractedPanel>
-          </StepRow>
+              emptyText="Annual income and tax year appear here after the upload."
+            >
+              {hasApplicants && (
+                <ExtractedPanel label={incomeDone ? "Extracted" : "Enter by hand or upload"}>
+                  <IncomeTable applications={applications} onSaved={handleApplicationSaved} />
+                </ExtractedPanel>
+              )}
+            </DocumentBlock>
+          </Reveal>
 
-          <StepRow>
-            <FileDropzone
+          <Reveal>
+            <DocumentBlock
+              id="doc-appraisal"
+              summary={values["doc-appraisal"].value}
+              bulk={bulk}
+              kind="appraisal"
               title="Appraisal"
               description="Reads the property addresses. Uploading again replaces the case's properties."
-              disabled={!!step3Hint}
-              disabledHint={step3Hint}
-              doneLabel={hasProperties ? "Done" : undefined}
+              done={hasProperties}
+              lockedHint={step3Hint}
               busy={!!busy.appraisal}
               onUpload={handleAppraisal}
               onInvalid={toast.showError}
-              icon={<DocIcon kind="appraisal" />}
-            />
-            <ExtractedPanel empty={!hasProperties} emptyText="Property addresses appear here after the upload.">
-              <AppraisalFields properties={properties} />
-            </ExtractedPanel>
-          </StepRow>
+              emptyText="Property addresses appear here after the upload."
+            >
+              {hasProperties && (
+                <ExtractedPanel>
+                  <AppraisalFields properties={properties} />
+                </ExtractedPanel>
+              )}
+            </DocumentBlock>
+          </Reveal>
 
-          <StepRow>
-            <FileDropzone
-              title="Contract of Purchase and Sale (CPS)"
-              description="Reads purchase price, deposit and the completion date."
-              disabled={!!cpsHint}
-              disabledHint={cpsHint}
-              doneLabel={cpsDone ? "Done" : undefined}
+          <Reveal>
+            <DocumentBlock
+              id="doc-cps"
+              summary={values["doc-cps"].value}
+              bulk={bulk}
+              kind="cps"
+              title="Contract of Purchase and Sale"
+              description="Reads the purchase price, the deposit and the completion date."
+              done={cpsDone}
+              lockedHint={cpsHint}
               busy={!!busy.cps}
               onUpload={handleCps}
               onInvalid={toast.showError}
-              icon={<DocIcon kind="cps" />}
-            />
-            <ExtractedPanel empty={false} emptyText="">
-              <CpsFields
-                properties={properties}
-                completionDate={<CompletionDateField caseRow={caseRow} onSaved={setCaseRow} />}
-              />
-            </ExtractedPanel>
-          </StepRow>
+            >
+              <ExtractedPanel label={cpsDone ? "Extracted" : "Enter by hand or upload"}>
+                <CpsFields
+                  properties={properties}
+                  completionDate={<CompletionDateField caseRow={caseRow} onSaved={setCaseRow} />}
+                />
+              </ExtractedPanel>
+            </DocumentBlock>
+          </Reveal>
         </div>
-      </StepSection>
 
-      <section className="surface-warm flex flex-wrap items-center justify-between gap-6 p-6 sm:p-8">
-        <div className="flex items-center gap-5">
-          <SummaryIllustration className="hidden w-24 sm:block" />
-          <div>
-            <h2 className="text-base font-medium">Executive summary</h2>
-            <p className="mt-0.5 max-w-sm text-sm text-[var(--color-muted)]">
-              {hasApplicants
-                ? "Every extracted field on one page, ready to download as a PDF."
-                : "Upload the applications to build the summary."}
-            </p>
-          </div>
-        </div>
-        <Link
-          href={"/cases/" + caseId + "/summary"}
-          aria-disabled={!hasApplicants}
-          className={"btn btn-primary btn-lg group " + (hasApplicants ? "" : "pointer-events-none opacity-35")}
-        >
-          Next: Summary
-          <span className="transition-transform duration-150 group-hover:translate-x-0.5">→</span>
-        </Link>
-      </section>
+        <Reveal>
+          <section className="stage mt-16 flex flex-col items-center gap-6 px-6 py-10 text-center sm:flex-row sm:px-10 sm:text-left">
+            <div className="doodle-hover w-[130px] shrink-0 sm:w-[150px]">
+              <div className="doodle-in">
+                <Doodle src={documentsDone === 6 ? closingDoodle : readerDoodle} />
+              </div>
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="eyebrow">Executive summary</p>
+              <h2 className="mt-2 text-[26px] leading-tight font-medium tracking-[-0.025em]">
+                {documentsDone === 6 ? "All six documents are read." : `${documentsDone} of 6 documents read.`}
+              </h2>
+              <p className="mt-2 max-w-md text-[var(--color-muted)]">
+                {hasApplicants
+                  ? "Every extracted field on one page, ready to download as a PDF."
+                  : "Upload the applications to build the summary."}
+              </p>
+            </div>
+            <Link
+              href={summaryHref}
+              aria-disabled={!hasApplicants}
+              tabIndex={hasApplicants ? undefined : -1}
+              className={"btn btn-primary btn-lg group shrink-0 " + (hasApplicants ? "" : "pointer-events-none opacity-35")}
+            >
+              View summary <Arrow />
+            </Link>
+          </section>
+        </Reveal>
+      </div>
+    </Shell>
+  );
+}
+
+// The case workspace, as in the hero mockup: the sidebar (with the logo) on the left, the page on
+// the right. Below lg there is no sidebar; the top header takes over.
+function Shell({ sidebar, children }: { sidebar: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <div className="lg:grid lg:min-h-screen lg:grid-cols-[16.5rem_minmax(0,1fr)]">
+      {sidebar}
+      <div className="min-w-0 px-6 pt-10 pb-24 lg:px-12 lg:pt-14 xl:px-16">
+        <div className="mx-auto max-w-[54rem]">{children}</div>
+      </div>
     </div>
   );
 }
 
-// Numbered step heading with a check once the step is done.
-function StepSection({
-  number,
-  title,
-  subtitle,
-  done,
-  children,
-}: {
-  number: number;
-  title: string;
-  subtitle: string;
-  done: boolean;
-  children: React.ReactNode;
-}) {
+// A Notion-style page property: icon and label on the left, value on the right.
+function Property({ label, icon, children }: { label: string; icon: React.ReactNode; children: React.ReactNode }) {
   return (
-    <section className="flex flex-col gap-5">
-      <div className="flex items-start gap-3.5">
-        <span
-          className={
-            "mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-sm font-medium transition-colors duration-300 " +
-            (done ? "bg-black text-white" : "bg-[var(--color-warm)] text-[var(--color-ink-2)] ring-1 ring-[var(--color-line)]")
-          }
-        >
-          {done ? <CheckGlyph size={14} /> : number}
-        </span>
-        <div>
-          <h2 className="headline">{title}</h2>
-          <p className="mt-1 text-sm text-[var(--color-muted)]">{subtitle}</p>
-        </div>
-      </div>
-      {children}
-    </section>
+    <>
+      <dt className="flex h-9 items-center gap-2 text-[var(--color-muted)]">
+        <span className="text-[var(--color-faint)]">{icon}</span>
+        {label}
+      </dt>
+      <dd className="flex min-h-9 min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 text-[var(--color-ink)]">{children}</dd>
+    </>
   );
 }
 
-// An upload card on the left and the fields extracted from it on the right.
-function StepRow({ children }: { children: React.ReactNode }) {
-  return <div className="grid items-stretch gap-4 lg:grid-cols-2">{children}</div>;
+// A light divider naming the step; a check replaces the number once it is done.
+function StepLabel({ number, done, text }: { number: number; done: boolean; text: string }) {
+  return (
+    <div className={(number === 1 ? "mt-8" : "mt-10") + " flex items-center gap-3 border-b border-[var(--color-line)] pb-3"}>
+      <span
+        className={
+          "flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-medium transition-colors duration-300 " +
+          (done ? "bg-[var(--color-ink)] text-white" : "bg-[var(--color-warm)] text-[var(--color-ink-2)] ring-1 ring-[var(--color-line)]")
+        }
+      >
+        {done ? (
+          <svg key="done" viewBox="0 0 16 16" width="11" height="11" fill="none" aria-hidden="true" className="pop-in">
+            <path className="check-draw" d="M3.5 8.5l3 3 6-7" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        ) : (
+          number
+        )}
+      </span>
+      <p className="text-sm">
+        <span className="font-medium">Step {number}</span>
+        <span className="text-[var(--color-faint)]"> · </span>
+        <span className="text-[var(--color-muted)]">{text}</span>
+      </p>
+    </div>
+  );
+}
+
+// Deleting is confirmed in place: the button turns into a question with Delete and Cancel.
+function DeleteApplicants({
+  count,
+  deleting,
+  disabled,
+  onConfirm,
+}: {
+  count: number;
+  deleting: boolean;
+  disabled: boolean;
+  onConfirm: () => void;
+}) {
+  const [asking, setAsking] = useState(false);
+
+  if (deleting) {
+    return (
+      <span className="flex h-[1.875rem] items-center gap-2 px-2 text-sm text-[var(--color-muted)]">
+        <span className="h-3 w-3 animate-spin rounded-full border-2 border-black/15 border-t-[#b3261e]" aria-hidden="true" />
+        Deleting…
+      </span>
+    );
+  }
+
+  if (!asking) {
+    return (
+      <button type="button" onClick={() => setAsking(true)} disabled={disabled} className="btn btn-danger btn-sm">
+        Delete applicants
+      </button>
+    );
+  }
+
+  return (
+    <span
+      role="group"
+      aria-label="Confirm deleting the applicants"
+      onKeyDown={(event) => event.key === "Escape" && setAsking(false)}
+      className="pop-in flex flex-wrap items-center justify-end gap-1 rounded-full bg-[#fdf0ee] py-0.5 pr-0.5 pl-3 text-[13px] text-[#8f1e18]"
+    >
+      <span className="hidden sm:inline">
+        Delete all {count} and their records?
+      </span>
+      <button
+        type="button"
+        onClick={() => {
+          setAsking(false);
+          onConfirm();
+        }}
+        className="btn btn-sm bg-[#b3261e] text-white hover:bg-[#8f1e18]"
+      >
+        Delete
+      </button>
+      <button type="button" autoFocus onClick={() => setAsking(false)} className="btn btn-ghost btn-sm">
+        Cancel
+      </button>
+    </span>
+  );
+}
+
+function PeopleIcon() {
+  return (
+    <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" aria-hidden="true">
+      <circle cx="6" cy="5.5" r="2.3" />
+      <path d="M1.8 13c.6-2.3 2.2-3.6 4.2-3.6s3.6 1.3 4.2 3.6M10.6 3.4a2.3 2.3 0 0 1 0 4.3M12 9.6c1.1.5 1.9 1.6 2.2 3.4" />
+    </svg>
+  );
+}
+
+function CalendarIcon() {
+  return (
+    <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" aria-hidden="true">
+      <rect x="2" y="3" width="12" height="11" rx="2" />
+      <path d="M2 6.5h12M5.5 1.8v2.4M10.5 1.8v2.4" />
+    </svg>
+  );
+}
+
+function SummaryIcon() {
+  return (
+    <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M4 1.8h5.5L12.5 5v9.2H4z" />
+      <path d="M6.5 8.5h3.5M6.5 11h3.5" />
+    </svg>
+  );
+}
+
+function CoinIcon() {
+  return (
+    <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" aria-hidden="true">
+      <circle cx="8" cy="8" r="6" />
+      <path d="M9.8 6.2C9.5 5.5 8.8 5 8 5c-1.1 0-1.8.6-1.8 1.4 0 1.9 3.6 1 3.6 3 0 .8-.8 1.5-1.8 1.5-.9 0-1.6-.5-1.9-1.2M8 3.8V5M8 11v1.2" />
+    </svg>
+  );
 }

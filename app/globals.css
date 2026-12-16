@@ -21,6 +21,14 @@
   --color-warm-2: #f9f8f7;
   --color-sand: #e9e7e4;
 
+  /* Deep, saturated fills; always with white text. */
+  --color-deep-blue: #1b3bcc;
+  --color-deep-violet: #5b21b6;
+  --color-deep-green: #056647;
+  --color-deep-orange: #c2410c;
+  --color-deep-crimson: #b0123b;
+  --color-deep-ink: #141414;
+
   /* Decorative only (illustrations, tiny status dots). */
   --color-art-green: #2f9e6e;
   --color-art-red: #e0533d;
@@ -62,6 +70,13 @@ body {
   font-size: clamp(2.25rem, 4.6vw, 3.375rem);
   line-height: 1.04;
   letter-spacing: -0.025em;
+}
+/* The case page title: an app page, so a step below the marketing display size. */
+.case-title {
+  font-weight: 600;
+  font-size: clamp(2rem, 3.4vw, 2.75rem);
+  line-height: 1.08;
+  letter-spacing: -0.03em;
 }
 .headline {
   font-weight: 500;
@@ -250,6 +265,813 @@ body {
   border-radius: 9999px;
 }
 
+/* ---------- Landing page ---------- */
+/*
+ * Two tiers of type, as on notion.com: headlines shout (80 / 54px, weight 500,
+ * leading ~1), everything else whispers at 14-18px.
+ */
+.hero-title {
+  font-weight: 500;
+  font-size: clamp(2.75rem, 7.4vw, 5rem);
+  line-height: 1;
+  letter-spacing: -0.04em;
+  text-wrap: balance;
+}
+.section-title {
+  font-weight: 500;
+  font-size: clamp(2.25rem, 4.8vw, 3.375rem);
+  line-height: 1.04;
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+}
+.lede {
+  font-size: 1.125rem;
+  line-height: 1.75rem;
+  color: var(--color-muted);
+  text-wrap: pretty;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+}
+
+/* Product mockups speak in the app's own UI type, never the marketing face. */
+.ui-font {
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  letter-spacing: 0;
+  color: #2c2c2b;
+}
+
+/* Header: transparent at the top, a translucent sheet once content scrolls under it. */
+.site-header {
+  transition:
+    background-color 200ms var(--ease-out-soft),
+    box-shadow 200ms var(--ease-out-soft),
+    backdrop-filter 200ms var(--ease-out-soft);
+  box-shadow: inset 0 -1px 0 transparent;
+}
+.site-header[data-scrolled="true"] {
+  background: rgba(255, 255, 255, 0.95);
+  backdrop-filter: blur(18px) saturate(180%);
+  -webkit-backdrop-filter: blur(18px) saturate(180%);
+  box-shadow: inset 0 -1px 0 var(--color-line);
+}
+.nav-link {
+  display: inline-flex;
+  align-items: center;
+  height: 2rem;
+  padding: 0 0.625rem;
+  border-radius: 8px;
+  font-size: 0.875rem;
+  color: var(--color-ink-2);
+  transition:
+    background-color 150ms var(--ease-out-soft),
+    color 150ms var(--ease-out-soft);
+}
+.nav-link:hover {
+  background: rgba(0, 0, 0, 0.05);
+  color: var(--color-ink);
+}
+
+/* Small pill above the hero headline. */
+.pill-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  height: 2rem;
+  padding: 0 0.75rem 0 0.375rem;
+  border-radius: 9999px;
+  font-size: 0.8125rem;
+  color: var(--color-ink-2);
+  background: var(--color-warm);
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.04);
+  transition:
+    background-color 150ms var(--ease-out-soft),
+    transform 150ms var(--ease-out-soft);
+}
+.pill-link:hover {
+  background: #efeeec;
+}
+.pill-link:active {
+  transform: scale(0.98);
+}
+
+/* Large warm surfaces that hold artwork (hero stage, feature panels). */
+.stage {
+  position: relative;
+  overflow: hidden;
+  border-radius: 28px;
+  background: var(--color-warm);
+  isolation: isolate;
+}
+@media (max-width: 639px) {
+  .stage {
+    border-radius: 20px;
+  }
+}
+
+/* The app window inside the hero stage. */
+.app-frame {
+  background: #fff;
+  border: 1px solid var(--color-frame);
+  border-bottom: 0;
+  border-radius: 16px 16px 0 0;
+  box-shadow:
+    0 0.7px 1.5px rgba(0, 0, 0, 0.02),
+    0 4px 14px rgba(0, 0, 0, 0.04),
+    0 24px 64px -24px rgba(31, 30, 29, 0.18);
+}
+
+/* ---------- Hand-drawn art ---------- */
+/* Ink strokes draw themselves in when their section is revealed. */
+.art .ink {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
+  transition: stroke-dashoffset 1100ms cubic-bezier(0.65, 0, 0.35, 1);
+  transition-delay: calc(var(--i, 0) * 90ms + var(--d, 0) * 110ms + 200ms);
+}
+.reveal:not(.is-in) .art .ink {
+  stroke-dashoffset: 1;
+}
+.art .blob {
+  transform-box: fill-box;
+  transform-origin: center;
+  transition:
+    transform 800ms var(--ease-spring),
+    opacity 400ms var(--ease-out-soft);
+  transition-delay: calc(var(--i, 0) * 90ms + 120ms);
+}
+.reveal:not(.is-in) .art .blob {
+  opacity: 0;
+  transform: scale(0.3);
+}
+
+/* Hand-drawn underline under the hero's last words. */
+.squiggle path {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: ink-draw 900ms 1000ms cubic-bezier(0.65, 0, 0.35, 1) forwards;
+}
+@keyframes ink-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+/* Doodles arrive like ink settling on paper: up, into focus, slightly turning. */
+@keyframes doodle-in {
+  from {
+    opacity: 0;
+    filter: blur(8px);
+    transform: translateY(24px) rotate(-3deg) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    filter: blur(0);
+    transform: none;
+  }
+}
+.doodle-in {
+  animation: doodle-in 1100ms var(--ease-spring) both;
+  animation-delay: var(--delay, 0ms);
+}
+.reveal:not(.is-in) .doodle-in {
+  animation-play-state: paused;
+}
+/* A doodle tilts toward the pointer when you hover it. */
+.doodle-hover {
+  transition: transform 500ms var(--ease-spring);
+}
+.doodle-hover:hover {
+  transform: rotate(-2deg) translateY(-4px);
+}
+
+/* Slow drift for floating paper. Paused for reduced motion by the global rule. */
+@keyframes drift {
+  0%,
+  100% {
+    transform: translateY(0) rotate(var(--r, 0deg));
+  }
+  50% {
+    transform: translateY(-8px) rotate(calc(var(--r, 0deg) + 2deg));
+  }
+}
+.drift {
+  animation: drift 7s ease-in-out infinite;
+  animation-delay: var(--delay, 0ms);
+}
+
+/* Pointer parallax layers: transforms are written by usePointerParallax. */
+.depth {
+  will-change: transform;
+}
+
+/* ---------- Hero app mockup ---------- */
+.mock-row {
+  transition: background-color 300ms var(--ease-out-soft);
+}
+.mock-row[data-state="reading"] {
+  background: #f9f8f7;
+}
+/* Three states share one grid cell so they cross-fade instead of jumping. */
+.mock-cell {
+  display: grid;
+  justify-items: end;
+  align-items: center;
+}
+.mock-cell > * {
+  grid-area: 1 / 1;
+  transition:
+    opacity 320ms var(--ease-out-soft),
+    transform 420ms var(--ease-spring),
+    filter 320ms var(--ease-out-soft);
+}
+.mock-cell > [data-show="false"] {
+  opacity: 0;
+  transform: translateY(4px);
+  filter: blur(2px);
+  pointer-events: none;
+}
+.scan {
+  position: relative;
+  overflow: hidden;
+  border-radius: 9999px;
+  background: #efeeec;
+}
+.scan::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.9), transparent);
+  transform: translateX(-100%);
+  animation: scan 900ms var(--ease-out-soft) infinite;
+}
+@keyframes scan {
+  to {
+    transform: translateX(100%);
+  }
+}
+.meter {
+  transform-origin: left;
+  transition: transform 600ms var(--ease-spring);
+}
+
+/* ---------- Document dock ---------- */
+.dock-item {
+  transform-origin: 50% 100%;
+  will-change: transform;
+}
+.dock-tip {
+  opacity: 0;
+  transform: translate(-50%, 4px) scale(0.96);
+  transition:
+    opacity 150ms var(--ease-out-soft),
+    transform 200ms var(--ease-spring);
+}
+.dock-item:hover .dock-tip,
+.dock-item:focus-visible .dock-tip {
+  opacity: 1;
+  transform: translate(-50%, 0) scale(1);
+}
+
+/* A document scrolled to from the dock glows briefly. */
+@keyframes flash {
+  0% {
+    box-shadow: 0 0 0 0 rgba(246, 196, 69, 0);
+    background: rgba(246, 196, 69, 0);
+  }
+  25% {
+    box-shadow: 0 0 0 10px rgba(246, 196, 69, 0.16);
+    background: rgba(246, 196, 69, 0.16);
+  }
+  100% {
+    box-shadow: 0 0 0 18px rgba(246, 196, 69, 0);
+    background: rgba(246, 196, 69, 0);
+  }
+}
+.flash {
+  animation: flash 1400ms var(--ease-out-soft);
+}
+
+/* Field chips turn white when their document is hovered. */
+.chip {
+  transition: background-color 200ms var(--ease-out-soft);
+}
+.doc-item:hover .chip {
+  background: #fff;
+}
+
+/* ---------- Feature tabs ---------- */
+.tab-progress {
+  transform-origin: left;
+  animation: tab-progress var(--dur, 6000ms) linear both;
+}
+@keyframes tab-progress {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+.tab-body {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows 450ms var(--ease-spring),
+    opacity 300ms var(--ease-out-soft);
+}
+.tab-body > * {
+  overflow: hidden;
+}
+[aria-selected="true"] .tab-body {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+@keyframes panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.985);
+    filter: blur(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+    filter: blur(0);
+  }
+}
+.panel-in {
+  animation: panel-in 650ms var(--ease-spring) both;
+  animation-delay: var(--delay, 0ms);
+}
+@keyframes drop-in {
+  from {
+    opacity: 0;
+    transform: translateY(-26px) rotate(-3deg) scale(0.97);
+  }
+  60% {
+    opacity: 1;
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.drop-in {
+  animation: drop-in 700ms var(--ease-spring) both;
+  animation-delay: var(--delay, 0ms);
+}
+@keyframes caret {
+  50% {
+    opacity: 0;
+  }
+}
+.caret {
+  animation: caret 1s steps(1) infinite;
+}
+@keyframes press {
+  0%,
+  100% {
+    transform: none;
+  }
+  50% {
+    transform: scale(0.95);
+  }
+}
+.press {
+  animation: press 260ms var(--ease-out-soft) both;
+  animation-delay: var(--delay, 0ms);
+}
+@keyframes cursor-move {
+  from {
+    opacity: 0;
+    transform: translate(70px, 60px);
+  }
+  20% {
+    opacity: 1;
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.cursor-move {
+  animation: cursor-move 900ms var(--ease-spring) both;
+  animation-delay: var(--delay, 0ms);
+}
+
+/* ---------- Digits that roll when they change ---------- */
+.roll {
+  display: inline-grid;
+  overflow: hidden;
+  vertical-align: bottom;
+}
+.roll > * {
+  grid-area: 1 / 1;
+}
+@keyframes roll-up {
+  from {
+    transform: translateY(70%);
+    opacity: 0;
+    filter: blur(2px);
+  }
+}
+@keyframes roll-down {
+  from {
+    transform: translateY(-70%);
+    opacity: 0;
+    filter: blur(2px);
+  }
+}
+.roll-up {
+  animation: roll-up 320ms var(--ease-spring) both;
+}
+.roll-down {
+  animation: roll-down 320ms var(--ease-spring) both;
+}
+
+/* ---------- Cards ---------- */
+.case-card {
+  transition:
+    box-shadow 200ms var(--ease-in-soft),
+    border-color 150ms var(--ease-out-soft),
+    transform 300ms var(--ease-spring);
+}
+.case-card:hover {
+  box-shadow: var(--shadow-lift), 0 16px 32px -20px rgba(31, 30, 29, 0.18);
+  border-color: rgba(0, 0, 0, 0.14);
+  transform: translateY(-2px);
+}
+.case-card:active {
+  transform: scale(0.99);
+  transition-duration: 80ms;
+}
+
+/* Inputs on the warm panel sit on white. */
+.input-lg {
+  height: 2.75rem;
+  border-radius: 10px;
+  font-size: 1rem;
+}
+
+/* Headline words come into focus one after another. */
+@keyframes word-in {
+  from {
+    opacity: 0;
+    filter: blur(10px);
+    transform: translateY(0.3em);
+  }
+  to {
+    opacity: 1;
+    filter: blur(0);
+    transform: none;
+  }
+}
+.word-in {
+  display: inline-block;
+  animation: word-in 800ms var(--ease-spring) both;
+  animation-delay: calc(var(--i, 0) * 55ms);
+}
+
+/* The hero stage arrives as one surface. */
+@keyframes materialize {
+  from {
+    opacity: 0;
+    transform: translateY(28px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.materialize {
+  animation: materialize 1000ms 380ms var(--ease-spring) both;
+}
+
+/* Scroll reveal (see components/motion.tsx). */
+.reveal {
+  opacity: 0;
+  transform: translateY(28px);
+  transition:
+    opacity 700ms var(--ease-spring),
+    transform 800ms var(--ease-spring);
+  transition-delay: calc(var(--i, 0) * 90ms);
+}
+.reveal.is-in {
+  opacity: 1;
+  transform: none;
+}
+
+/* ---------- Case page ---------- */
+/*
+ * The case reads like one Notion document: a title with properties, then a
+ * block per uploaded document separated by hairlines, not boxes in boxes.
+ */
+.doc-block {
+  position: relative;
+  border-radius: 16px;
+  transition:
+    background-color 200ms var(--ease-out-soft),
+    box-shadow 200ms var(--ease-out-soft);
+}
+/* The whole block is a drop target; it lights up while files are dragged over it. */
+.doc-block[data-drag="true"] {
+  background: var(--color-warm);
+  box-shadow: 0 0 0 2px var(--color-ink);
+}
+.doc-block[data-locked="true"] .doc-tile {
+  filter: grayscale(1);
+  opacity: 0.55;
+}
+.doc-tile {
+  transition:
+    transform 500ms var(--ease-spring),
+    filter 300ms var(--ease-out-soft),
+    opacity 300ms var(--ease-out-soft);
+}
+.doc-block:hover .doc-tile {
+  transform: rotate(-4deg) translateY(-1px);
+}
+
+/* Drop area: dashed hairline, warms on hover, firms up while dragging. */
+.dropzone {
+  border: 1px dashed rgba(0, 0, 0, 0.16);
+  border-radius: 14px;
+  transition:
+    background-color 150ms var(--ease-out-soft),
+    border-color 150ms var(--ease-out-soft),
+    transform 200ms var(--ease-spring);
+}
+.dropzone:hover {
+  border-color: rgba(0, 0, 0, 0.32);
+  background: var(--color-warm-2);
+}
+.doc-block[data-drag="true"] .dropzone {
+  border-color: var(--color-ink);
+  background: #fff;
+  transform: scale(1.01);
+}
+.dropzone:hover .upload-orb {
+  transform: translateY(-2px);
+  background: #fff;
+  box-shadow: var(--shadow-lift);
+}
+.upload-orb {
+  transition:
+    transform 300ms var(--ease-spring),
+    background-color 150ms var(--ease-out-soft),
+    box-shadow 200ms var(--ease-in-soft);
+}
+
+/* Overview: one row per document, as in the hero mockup. */
+.overview-row {
+  transition: background-color 150ms var(--ease-out-soft);
+}
+.overview-row:hover {
+  background: var(--color-warm-2);
+}
+.overview-row:active {
+  background: var(--color-warm);
+}
+.overview-row[data-state="busy"] {
+  background: #f9f8f7;
+}
+.overview-icon {
+  transition:
+    transform 300ms var(--ease-spring),
+    filter 200ms var(--ease-out-soft),
+    opacity 200ms var(--ease-out-soft);
+}
+.overview-row:hover .overview-icon {
+  transform: scale(1.08) rotate(-4deg);
+}
+.overview-row[data-state="locked"] .overview-icon {
+  filter: grayscale(1);
+  opacity: 0.45;
+}
+/* The documents meter fills from empty on first paint, then follows the count with .meter's spring. */
+@keyframes meter-in {
+  from {
+    transform: scaleX(0);
+  }
+}
+.meter-in {
+  animation: meter-in 1100ms var(--ease-spring) 200ms backwards;
+}
+
+/* Folding document blocks. The body eases between 0fr and 1fr rows, so it opens to its real height.
+   Folded, it is also hidden from the tab order and from screen readers (visibility). The inner
+   padding/negative margin leaves room for the shadows and focus rings that overflow would clip. */
+.fold {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    grid-template-rows 420ms var(--ease-spring),
+    opacity 200ms var(--ease-out-soft),
+    visibility 0s linear 420ms;
+}
+.fold[data-open="true"] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  visibility: visible;
+  transition:
+    grid-template-rows 420ms var(--ease-spring),
+    opacity 320ms var(--ease-out-soft) 60ms,
+    visibility 0s;
+}
+.fold-inner {
+  min-height: 0;
+  overflow: hidden;
+  padding: 8px;
+  margin: -8px;
+}
+.doc-chevron {
+  transform: rotate(-90deg);
+  transition:
+    transform 320ms var(--ease-spring),
+    background-color 150ms var(--ease-out-soft),
+    color 150ms var(--ease-out-soft);
+}
+.doc-block[data-open="true"] .doc-chevron {
+  transform: rotate(0deg);
+}
+.doc-head:hover .doc-chevron {
+  background: var(--color-warm);
+  color: var(--color-ink);
+}
+.doc-head:hover .doc-toggle {
+  text-decoration: underline;
+  text-decoration-color: var(--color-line);
+  text-underline-offset: 4px;
+}
+.doc-toggle:focus-visible {
+  outline: none;
+}
+.doc-toggle:focus-visible::after {
+  box-shadow: 0 0 0 2px var(--color-ink);
+}
+
+/* Chip variants (declared after .chip, so they win over its warm fill). */
+.chip-done {
+  background: #e8f4ee;
+  color: #1e6b48;
+}
+.chip-ink {
+  background: var(--color-ink);
+  color: #fff;
+}
+.chip-muted {
+  color: var(--color-muted);
+}
+
+/* Results: one white sheet with a warm header strip. */
+.results {
+  overflow: hidden;
+  border: 1px solid var(--color-frame);
+  border-radius: 12px;
+  background: #fff;
+}
+.results tbody tr,
+.results .row {
+  transition: background-color 150ms var(--ease-out-soft);
+}
+.results tbody tr:hover,
+.results .row:hover {
+  background: var(--color-warm-2);
+}
+/* Tables run edge to edge so row highlights do too; the outer cells keep the inset. */
+.results-body th:first-child,
+.results-body td:first-child {
+  padding-left: 1rem;
+}
+.results-body th:last-child,
+.results-body td:last-child {
+  padding-right: 1rem;
+}
+.results-body thead th {
+  white-space: nowrap;
+}
+
+/* Per-row actions (Edit) appear with the row, and stay put for touch and keyboard. */
+.row-action {
+  opacity: 0;
+  transition: opacity 150ms var(--ease-out-soft);
+}
+tr:hover .row-action,
+tr:focus-within .row-action,
+.row:hover .row-action,
+.row:focus-within .row-action {
+  opacity: 1;
+}
+@media (hover: none) {
+  .row-action {
+    opacity: 1;
+  }
+}
+
+/* Credit score bars grow in from the left. */
+@keyframes bar-grow {
+  from {
+    transform: scaleX(0);
+  }
+}
+.bar-grow {
+  transform-origin: left;
+  animation: bar-grow 900ms var(--ease-spring) both;
+  animation-delay: calc(var(--i, 0) * 60ms + 150ms);
+}
+
+/* Busy: a sheet of paper with a reading line moving down it. */
+@keyframes read-line {
+  0% {
+    transform: translateY(0);
+    opacity: 0;
+  }
+  15%,
+  85% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(26px);
+    opacity: 0;
+  }
+}
+.read-line {
+  animation: read-line 1.4s var(--ease-out-soft) infinite;
+}
+
+/* Outline rail and the mobile strip. */
+.outline-link {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  height: 2rem;
+  padding: 0 0.5rem;
+  border-radius: 8px;
+  font-size: 0.875rem;
+  color: var(--color-ink-2);
+  transition:
+    background-color 150ms var(--ease-out-soft),
+    color 150ms var(--ease-out-soft);
+}
+.outline-link:hover {
+  background: rgba(0, 0, 0, 0.04);
+}
+.outline-sub {
+  height: 1.75rem;
+  font-size: 0.8125rem;
+  color: var(--color-muted);
+}
+.outline-link[aria-current="page"],
+.outline-link[aria-current="true"] {
+  background: rgba(0, 0, 0, 0.06);
+  color: var(--color-ink);
+  font-weight: 500;
+}
+.strip-link {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.375rem;
+  height: 2rem;
+  padding: 0 0.75rem;
+  border-radius: 9999px;
+  font-size: 0.8125rem;
+  white-space: nowrap;
+  color: var(--color-ink-2);
+  background: #fff;
+  box-shadow: inset 0 0 0 1px var(--color-line);
+  transition:
+    background-color 150ms var(--ease-out-soft),
+    color 150ms var(--ease-out-soft),
+    box-shadow 150ms var(--ease-out-soft);
+}
+.strip-link[aria-current="true"] {
+  background: var(--color-ink);
+  color: #fff;
+  box-shadow: none;
+}
+.ring-meter {
+  transition: stroke-dashoffset 900ms var(--ease-spring);
+}
+/* The mobile outline strip: near-opaque, so rows passing under it never compete with the pills. */
+.strip-bar {
+  background: rgba(255, 255, 255, 0.95);
+  backdrop-filter: blur(18px) saturate(180%);
+  -webkit-backdrop-filter: blur(18px) saturate(180%);
+}
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
 /* ---------- Micro-interactions ---------- */
 @keyframes rise-in {
   from {
@@ -380,6 +1202,7 @@ body {
     animation-iteration-count: 1 !important;
     animation-delay: 0ms !important;
     transition-duration: 1ms !important;
+    transition-delay: 0ms !important;
   }
   .progress-indeterminate::after {
     animation: none;
@@ -397,6 +1220,51 @@ body {
 }
 
 /* "Download PDF" uses the browser's print dialog (Save as PDF). */
+/* Executive summary: a sheet of paper on a warm desk. Only the sheet prints. */
+.summary-desk {
+  background-color: var(--color-warm);
+  background-image: radial-gradient(rgba(0, 0, 0, 0.055) 1px, transparent 1px);
+  background-size: 18px 18px;
+}
+.summary-cover::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to bottom, rgba(246, 245, 244, 0) 30%, rgba(246, 245, 244, 0.7) 70%, var(--color-warm) 100%);
+}
+.summary-toolbar {
+  background: rgba(255, 255, 255, 0.78);
+  backdrop-filter: blur(20px) saturate(170%);
+  -webkit-backdrop-filter: blur(20px) saturate(170%);
+  border-bottom: 1px solid rgba(0, 0, 0, 0.06);
+}
+.paper {
+  background: white;
+  border-radius: 6px;
+  box-shadow:
+    0 0 0 1px rgba(0, 0, 0, 0.06),
+    0 1px 2px rgba(0, 0, 0, 0.04),
+    0 24px 60px -24px rgba(0, 0, 0, 0.18);
+}
+.summary-title {
+  font-size: clamp(2.25rem, 4.2vw, 3.25rem);
+  line-height: 1.04;
+  font-weight: 600;
+  letter-spacing: -0.035em;
+}
+.key-cell + .key-cell {
+  border-left: 1px solid var(--color-frame);
+}
+@media (max-width: 639px) {
+  /* Two columns on phones: the third cell starts a row, and the second row gets a top rule. */
+  .key-cell:nth-child(3) {
+    border-left: 0;
+  }
+  .key-cell:nth-child(n + 3) {
+    border-top: 1px solid var(--color-frame);
+  }
+}
+
 @page {
   size: A4;
   margin: 12mm;
@@ -413,5 +1281,25 @@ body {
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
     animation: none !important;
+  }
+
+  /* The paper becomes the page: no desk, shadow, rounding or inner padding (the page margin is enough). */
+  .summary-desk {
+    background: white;
+  }
+  .paper {
+    box-shadow: none;
+    border-radius: 0;
+    max-width: none;
+    padding: 0;
+  }
+  .summary-title {
+    font-size: 30px;
+  }
+
+  /* Sections not yet scrolled to still print. */
+  .reveal {
+    opacity: 1;
+    transform: none;
   }
 }

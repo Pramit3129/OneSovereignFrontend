@@ -11,6 +11,31 @@ export function formatCad(value: string | number | null | undefined): string {
   return cadFormatter.format(amount);
 }
 
+const cadWholeFormatter = new Intl.NumberFormat("en-CA", {
+  style: "currency",
+  currency: "CAD",
+  maximumFractionDigits: 0,
+});
+
+// 2700000 -> "$2,700,000": for overviews, where cents are noise.
+export function formatCadWhole(amount: number): string {
+  return cadWholeFormatter.format(amount);
+}
+
+// Adds up decimal strings from the API, skipping blanks. Null when there is nothing to add.
+export function sumAmounts(values: (string | null | undefined)[]): number | null {
+  let total = 0;
+  let any = false;
+  for (const value of values) {
+    if (value === null || value === undefined || value === "") continue;
+    const amount = Number(value);
+    if (Number.isNaN(amount)) continue;
+    total += amount;
+    any = true;
+  }
+  return any ? total : null;
+}
+
 // "2027-03-15T00:00:00.000Z" -> "2027-03-15".
 // The backend stores dates at midnight UTC, so read the UTC date: local time in
 // Canada is behind UTC and would show the day before.

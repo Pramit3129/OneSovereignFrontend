@@ -1,5 +1,4 @@
-// Inline SVG illustrations. Following the Notion guide, colour lives here and
-// nowhere else in the interface. All are decorative (aria-hidden).
+// Inline SVG icons and small drawings used on the case pages. All are decorative (aria-hidden).
 
 const INK = "#2c2c2b";
 const PAPER = "#ffffff";
@@ -10,100 +9,6 @@ const ORANGE = "#f2994a";
 const YELLOW = "#f6c445";
 const BLUE = "#3e7bd6";
 const PURPLE = "#8b6cd9";
-
-// Home hero: a stack of documents turning into a house and a summary card.
-export function HeroIllustration({ className = "" }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 480 300" className={className} aria-hidden="true" fill="none">
-      <circle cx="372" cy="70" r="40" fill={YELLOW} />
-      <path d="M0 250 C 90 200, 170 230, 250 214 S 410 180, 480 206 V300 H0Z" fill="#cfe8d9" />
-      <path d="M0 270 C 120 236, 220 262, 330 246 S 440 236, 480 244 V300 H0Z" fill={GREEN} opacity="0.85" />
-
-      {/* documents */}
-      <g className="float" style={{ animationDelay: "0s" }}>
-        <rect x="58" y="64" width="120" height="150" rx="10" fill={PAPER} stroke={INK} strokeWidth="2.5" transform="rotate(-8 118 139)" />
-        <g transform="rotate(-8 118 139)">
-          <rect x="76" y="86" width="56" height="8" rx="4" fill={INK} />
-          <rect x="76" y="106" width="84" height="5" rx="2.5" fill="#d9d7d3" />
-          <rect x="76" y="118" width="72" height="5" rx="2.5" fill="#d9d7d3" />
-          <rect x="76" y="130" width="80" height="5" rx="2.5" fill="#d9d7d3" />
-          <rect x="76" y="152" width="40" height="24" rx="5" fill={ORANGE} />
-        </g>
-      </g>
-      <g className="float" style={{ animationDelay: "-2s" }}>
-        <rect x="112" y="52" width="120" height="150" rx="10" fill={PAPER} stroke={INK} strokeWidth="2.5" transform="rotate(5 172 127)" />
-        <g transform="rotate(5 172 127)">
-          <rect x="130" y="74" width="64" height="8" rx="4" fill={INK} />
-          <rect x="130" y="94" width="84" height="5" rx="2.5" fill="#d9d7d3" />
-          <rect x="130" y="106" width="60" height="5" rx="2.5" fill="#d9d7d3" />
-          <circle cx="150" cy="150" r="18" fill={BLUE} />
-          <path d="M142 150 l6 6 l11 -12" stroke={PAPER} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
-          <rect x="176" y="142" width="36" height="5" rx="2.5" fill="#d9d7d3" />
-          <rect x="176" y="154" width="26" height="5" rx="2.5" fill="#d9d7d3" />
-        </g>
-      </g>
-
-      {/* arrow */}
-      <path d="M248 130 C 270 118, 284 118, 302 128" stroke={INK} strokeWidth="2.5" strokeLinecap="round" strokeDasharray="2 7" />
-      <path d="M296 120 l8 8 l-10 4" stroke={INK} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
-
-      {/* house */}
-      <g>
-        <path d="M320 150 L370 108 L420 150 V214 H320Z" fill={PAPER} stroke={INK} strokeWidth="2.5" strokeLinejoin="round" />
-        <path d="M308 158 L370 104 L432 158" stroke={RED} strokeWidth="9" strokeLinecap="round" strokeLinejoin="round" />
-        <rect x="356" y="170" width="28" height="44" rx="3" fill={ORANGE} stroke={INK} strokeWidth="2.5" />
-        <rect x="332" y="160" width="18" height="18" rx="3" fill="#bfe0f2" stroke={INK} strokeWidth="2" />
-        <rect x="390" y="160" width="18" height="18" rx="3" fill="#bfe0f2" stroke={INK} strokeWidth="2" />
-      </g>
-    </svg>
-  );
-}
-
-// Executive summary banner: a street on a clear day, the file approved. The bottom edge
-// is kept when the frame is shorter than the drawing (print).
-export function SummaryBanner({ className = "" }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 768 220" preserveAspectRatio="xMidYMax slice" className={className} aria-hidden="true" fill="none">
-      <rect width="768" height="220" fill="#e7f1fb" />
-      <circle cx="650" cy="84" r="30" fill={YELLOW} />
-      <path d="M96 88h62a13 13 0 0 0 0-26 21 21 0 0 0-39-6 16 16 0 0 0-23 32Z" fill={PAPER} />
-      <path d="M520 62h40a9 9 0 0 0 0-18 15 15 0 0 0-28-3 11 11 0 0 0-12 21Z" fill={PAPER} />
-      <path d="M0 176 C 120 128, 230 158, 330 150 S 560 118, 768 160 V220 H0Z" fill="#cfe8d9" />
-      <path d="M0 200 C 150 176, 300 204, 450 190 S 660 180, 768 192 V220 H0Z" fill={GREEN} />
-
-      {/* neighbours */}
-      <g stroke={INK} strokeWidth="2.5" strokeLinejoin="round">
-        <path d="M176 156 L206 130 L236 156 V194 H176Z" fill={PURPLE} />
-        <rect x="199" y="170" width="14" height="24" rx="2" fill={PAPER} />
-        <path d="M492 144 L526 116 L560 144 V190 H492Z" fill={BLUE} />
-        <rect x="506" y="152" width="14" height="14" rx="2" fill={PAPER} />
-        <rect x="532" y="152" width="14" height="14" rx="2" fill={PAPER} />
-      </g>
-
-      {/* the property */}
-      <g stroke={INK} strokeWidth="2.5" strokeLinejoin="round">
-        <path d="M312 130 L384 72 L456 130 V198 H312Z" fill={PAPER} />
-        <rect x="370" y="152" width="30" height="46" rx="3" fill={ORANGE} />
-        <rect x="328" y="142" width="24" height="24" rx="3" fill="#bfe0f2" />
-        <rect x="418" y="142" width="24" height="24" rx="3" fill="#bfe0f2" />
-      </g>
-      <path d="M300 138 L384 70 L468 138" stroke={RED} strokeWidth="11" strokeLinecap="round" strokeLinejoin="round" />
-
-      {/* trees */}
-      <g stroke={INK} strokeWidth="2.5" strokeLinecap="round">
-        <path d="M268 196v-30M130 198v-24M600 190v-32M640 192v-20" />
-        <circle cx="268" cy="152" r="18" fill={GREEN} />
-        <circle cx="130" cy="164" r="14" fill={ORANGE} />
-        <circle cx="600" cy="142" r="20" fill={GREEN} />
-        <circle cx="640" cy="164" r="12" fill={YELLOW} />
-      </g>
-
-      {/* approved */}
-      <circle cx="456" cy="86" r="17" fill={GREEN} stroke={INK} strokeWidth="2.5" />
-      <path d="M448 86l6 6 11-12" stroke={PAPER} strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
-}
 
 // Empty state: an open folder waiting for its first case.
 export function EmptyCasesIllustration({ className = "" }: { className?: string }) {

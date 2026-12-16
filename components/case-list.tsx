@@ -2,14 +2,25 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { createCase, errorMessage, listCases } from "@/lib/api";
 import { formatUtcDate } from "@/lib/format";
 import type { Case } from "@/lib/types";
+import closingDoodle from "@/public/illustrations/doodles/closing.svg";
+import emptyDoodle from "@/public/illustrations/doodles/empty-cases.svg";
+import newCaseDoodle from "@/public/illustrations/doodles/new-case.svg";
 
-import { EmptyCasesIllustration, HeroIllustration } from "./illustrations";
+import { ART, DOC_KINDS, DocArt, Doodle } from "./landing-art";
+import { LandingDocuments } from "./landing-documents";
+import { LandingHero } from "./landing-hero";
+import { LandingHow } from "./landing-how";
+import { Arrow, Reveal, RollingNumber, scrollToSection } from "./motion";
 import { useToast } from "./toast-provider";
+
+// Colour only marks people and cases in small dots; it repeats in this order.
+const ACCENTS = [ART.blue, ART.coral, ART.green, ART.yellow, ART.purple, ART.orange];
+const MAX_APPLICANTS = 20;
 
 export function CaseList() {
   const router = useRouter();
@@ -19,8 +30,9 @@ export function CaseList() {
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const [caseName, setCaseName] = useState("");
-  const [noOfApplicant, setNoOfApplicant] = useState("1");
+  const [applicants, setApplicants] = useState(1);
   const [creating, setCreating] = useState(false);
+  const nameInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     listCases()
@@ -33,19 +45,15 @@ export function CaseList() {
     if (creating) return;
 
     const name = caseName.trim();
-    const count = Number(noOfApplicant);
     if (name.length === 0) {
       toast.showError("Enter a case name.");
-      return;
-    }
-    if (!Number.isInteger(count) || count < 1) {
-      toast.showError("Number of applicants must be a whole number of at least 1.");
+      nameInput.current?.focus();
       return;
     }
 
     setCreating(true);
     try {
-      const created = await createCase(name, count);
+      const created = await createCase(name, applicants);
       toast.showSuccess("Case created.");
       router.push("/cases/" + created.caseId);
     } catch (error) {
@@ -54,137 +62,367 @@ export function CaseList() {
     }
   }
 
+  function startNewCase() {
+    scrollToSection("new-case");
+    nameInput.current?.focus({ preventScroll: true });
+  }
+
+  function stepApplicants(change: number) {
+    setApplicants((value) => Math.min(MAX_APPLICANTS, Math.max(1, value + change)));
+  }
+
+  function onSpinKey(event: React.KeyboardEvent) {
+    const keys: Record<string, () => void> = {
+      ArrowUp: () => stepApplicants(1),
+      ArrowRight: () => stepApplicants(1),
+      ArrowDown: () => stepApplicants(-1),
+      ArrowLeft: () => stepApplicants(-1),
+      Home: () => setApplicants(1),
+      End: () => setApplicants(MAX_APPLICANTS),
+    };
+    const action = keys[event.key];
+    if (!action) return;
+    event.preventDefault();
+    action();
+  }
+
   return (
-    <div className="flex flex-col gap-20">
-      <section className="grid items-center gap-10 md:grid-cols-[1.1fr_1fr]">
-        <div className="rise-in flex flex-col gap-5">
-          <span className="chip w-fit">
-            <span className="chip-dot text-[var(--color-art-green)]" />
-            Mortgage document extraction
-          </span>
-          <h1 className="display">Every file in the case, read for you.</h1>
-          <p className="max-w-md text-lg leading-7 text-[var(--color-muted)]">
-            Create a case, drop in the applications, net worth, credit, income and property documents, and get
-            an executive summary ready to share.
-          </p>
-        </div>
-        <div className="rise-in w-full max-w-[480px] justify-self-center overflow-hidden rounded-3xl bg-[#fbf4e6] pt-6 [animation-delay:80ms]">
-          <HeroIllustration className="block w-full" />
-        </div>
-      </section>
+    <div className="flex flex-col">
+      <LandingHero onStart={startNewCase} onOpenCases={() => scrollToSection("cases")} />
+      <LandingDocuments />
+      <LandingHow />
 
-      <section className="surface-warm rise-in p-6 sm:p-8 [animation-delay:120ms]">
-        <div className="mb-5">
-          <h2 className="text-base font-medium">Start a new case</h2>
-          <p className="text-sm text-[var(--color-muted)]">You&apos;ll upload its documents step by step next.</p>
-        </div>
-        <form onSubmit={handleCreate} className="flex flex-wrap items-end gap-3">
-          <label className="flex min-w-[16rem] flex-1 flex-col gap-1.5 text-sm">
-            <span className="font-medium text-[var(--color-ink-2)]">Case name</span>
-            <input
-              value={caseName}
-              onChange={(event) => setCaseName(event.target.value)}
-              placeholder="e.g. Moreno purchase"
-              className="input"
-            />
-          </label>
-          <label className="flex w-44 flex-col gap-1.5 text-sm">
-            <span className="font-medium text-[var(--color-ink-2)]">Number of applicants</span>
-            <input
-              type="number"
-              min={1}
-              step={1}
-              value={noOfApplicant}
-              onChange={(event) => setNoOfApplicant(event.target.value)}
-              className="input"
-            />
-          </label>
-          <button type="submit" disabled={creating} className="btn btn-primary btn-lg">
-            {creating ? (
-              <>
-                <Spinner /> Creating…
-              </>
-            ) : (
-              <>Create case →</>
-            )}
-          </button>
-        </form>
-      </section>
+      {/* ---------- New case ---------- */}
+      <section id="new-case" className="mt-36 scroll-mt-24 sm:mt-44">
+        <Reveal>
+          <div className="stage grid gap-12 p-6 sm:p-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-10 lg:p-16">
+            <div>
+              <p className="eyebrow">New case</p>
+              <h2 className="section-title mt-3">Start a new case</h2>
+              <p className="lede mt-4 max-w-md">Name it and set the applicants. You&apos;ll upload its documents step by step next.</p>
 
-      <section className="flex flex-col gap-5">
-        <div className="flex items-end justify-between">
-          <div>
-            <h2 className="headline">Cases</h2>
-            <p className="mt-1 text-sm text-[var(--color-muted)]">Open a case to keep uploading or view its summary.</p>
+              <form onSubmit={handleCreate} className="mt-10 flex max-w-md flex-col gap-6">
+                <label className="flex flex-col gap-2 text-sm font-medium">
+                  Case name
+                  <input
+                    ref={nameInput}
+                    value={caseName}
+                    onChange={(event) => setCaseName(event.target.value)}
+                    placeholder="e.g. Moreno purchase"
+                    maxLength={120}
+                    autoComplete="off"
+                    className="input input-lg"
+                  />
+                </label>
+
+                <div className="flex flex-col gap-2 text-sm font-medium">
+                  <span id="applicants-label">Number of applicants</span>
+                  <div className="flex items-center gap-4">
+                    <div className="flex h-11 items-center overflow-hidden rounded-[10px] border border-[var(--color-line)] bg-white">
+                      <StepButton label="One applicant fewer" disabled={applicants <= 1} onClick={() => stepApplicants(-1)}>
+                        <path d="M3.5 8h9" />
+                      </StepButton>
+                      <span
+                        role="spinbutton"
+                        tabIndex={0}
+                        aria-labelledby="applicants-label"
+                        aria-valuenow={applicants}
+                        aria-valuemin={1}
+                        aria-valuemax={MAX_APPLICANTS}
+                        onKeyDown={onSpinKey}
+                        className="flex h-full w-12 items-center justify-center border-x border-[var(--color-line)] text-base font-medium focus-visible:outline-offset-[-2px]"
+                      >
+                        <RollingNumber value={applicants} />
+                      </span>
+                      <StepButton label="One applicant more" disabled={applicants >= MAX_APPLICANTS} onClick={() => stepApplicants(1)}>
+                        <path d="M3.5 8h9M8 3.5v9" />
+                      </StepButton>
+                    </div>
+                    <span className="text-sm font-normal text-[var(--color-muted)]">
+                      {applicants === 1 ? "One applicant" : applicants + " applicants"}
+                    </span>
+                  </div>
+                </div>
+
+                <button type="submit" disabled={creating} className="btn btn-primary btn-lg group mt-2 w-full">
+                  {creating ? (
+                    <>
+                      <Spinner /> Creating…
+                    </>
+                  ) : (
+                    <>
+                      Create case <Arrow />
+                    </>
+                  )}
+                </button>
+              </form>
+            </div>
+
+            <CasePreview name={caseName.trim()} applicants={applicants} />
           </div>
+        </Reveal>
+      </section>
+
+      {/* ---------- Cases ---------- */}
+      <section id="cases" className="mt-36 scroll-mt-24 sm:mt-44">
+        <Reveal>
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div>
+              <p className="eyebrow">Cases</p>
+              <h2 className="section-title mt-3">Your cases</h2>
+              <p className="lede mt-4">Open a case to keep uploading or view its summary.</p>
+            </div>
+            {cases !== null && cases.length > 0 && (
+              <p className="text-sm text-[var(--color-muted)] tabular-nums">
+                {cases.length} case{cases.length === 1 ? "" : "s"}
+              </p>
+            )}
+          </div>
+        </Reveal>
+
+        <div className="mt-12">
+          {loadError && (
+            <p className="card flex items-center gap-3 px-4 py-3 text-sm text-[#b3261e]">
+              <span className="h-1.5 w-1.5 rounded-full bg-[#b3261e]" aria-hidden="true" />
+              {loadError}
+            </p>
+          )}
+
+          {!loadError && cases === null && (
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" aria-label="Loading cases">
+              {[0, 1, 2].map((index) => (
+                <div key={index} className="flex flex-col gap-4 rounded-[14px] border border-[var(--color-frame)] p-5">
+                  <div className="skeleton h-10 w-10" />
+                  <div className="skeleton mt-4 h-4 w-2/3" />
+                  <div className="skeleton h-3 w-1/2" />
+                </div>
+              ))}
+            </div>
+          )}
+
+          {cases !== null && cases.length === 0 && (
+            <Reveal>
+              <div className="stage flex flex-col items-center px-6 py-14 text-center">
+                <div className="doodle-hover w-[180px] sm:w-[200px]">
+                  <div className="doodle-in">
+                    <Doodle src={emptyDoodle} />
+                  </div>
+                </div>
+                <p className="mt-6 text-lg font-medium">No cases yet</p>
+                <p className="mt-1 text-[var(--color-muted)]">Create the first one and it will show up here.</p>
+                <button type="button" onClick={startNewCase} className="btn btn-primary group mt-6">
+                  Create your first case <Arrow />
+                </button>
+              </div>
+            </Reveal>
+          )}
+
           {cases !== null && cases.length > 0 && (
-            <span className="chip">
-              {cases.length} case{cases.length === 1 ? "" : "s"}
-            </span>
+            <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {cases.map((row, index) => (
+                <li key={row.caseId}>
+                  <Reveal index={index % 3} className="h-full">
+                    <CaseCard row={row} accent={ACCENTS[index % ACCENTS.length]} />
+                  </Reveal>
+                </li>
+              ))}
+            </ul>
           )}
         </div>
-
-        {loadError && (
-          <p className="card px-4 py-3 text-sm text-[#b3261e]">{loadError}</p>
-        )}
-
-        {!loadError && cases === null && (
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3" aria-label="Loading cases">
-            {[0, 1, 2].map((index) => (
-              <div key={index} className="card flex flex-col gap-3 p-5">
-                <div className="skeleton h-4 w-2/3" />
-                <div className="skeleton h-3 w-1/3" />
-              </div>
-            ))}
-          </div>
-        )}
-
-        {cases !== null && cases.length === 0 && (
-          <div className="frame flex flex-col items-center gap-3 px-6 py-12 text-center">
-            <EmptyCasesIllustration className="w-44" />
-            <p className="font-medium">No cases yet</p>
-            <p className="max-w-xs text-sm text-[var(--color-muted)]">
-              Create your first case above to start extracting documents.
-            </p>
-          </div>
-        )}
-
-        {cases !== null && cases.length > 0 && (
-          <ul className="stagger grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {cases.map((row, index) => (
-              <li key={row.caseId} style={{ "--i": index } as React.CSSProperties}>
-                <Link
-                  href={"/cases/" + row.caseId}
-                  className="card lift group flex h-full flex-col gap-4 p-5 active:scale-[0.99]"
-                >
-                  <div className="flex items-start justify-between gap-3">
-                    <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[var(--color-warm)] text-sm font-medium">
-                      {row.caseName.trim().charAt(0).toUpperCase() || "C"}
-                    </span>
-                    <span className="text-[var(--color-faint)] transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-[var(--color-ink)]">
-                      →
-                    </span>
-                  </div>
-                  <div>
-                    <p className="truncate font-medium">{row.caseName}</p>
-                    <p className="mt-1 text-sm text-[var(--color-muted)]">
-                      {row.noOfApplicant} applicant{row.noOfApplicant === 1 ? "" : "s"}
-                    </p>
-                  </div>
-                  <div className="mt-auto flex items-center gap-2 border-t border-[var(--color-line)] pt-3 text-xs text-[var(--color-muted)]">
-                    <span>Completion</span>
-                    <span className="font-medium text-[var(--color-ink-2)]">{formatUtcDate(row.completionDate)}</span>
-                  </div>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        )}
       </section>
+
+      {/* ---------- Closing ---------- */}
+      <section className="mt-40 sm:mt-52">
+        <Reveal className="flex flex-col items-center text-center">
+          <div className="doodle-hover w-[200px] sm:w-[240px]">
+            <div className="doodle-in">
+              <Doodle src={closingDoodle} />
+            </div>
+          </div>
+          <h2 className="section-title mt-8 max-w-[15ch]">Your next case, already read.</h2>
+          <p className="lede mt-4 max-w-md">Start one now. Its summary is six uploads away.</p>
+          <div className="mt-9 flex flex-wrap justify-center gap-3">
+            <button type="button" onClick={startNewCase} className="btn btn-primary btn-lg group">
+              Start a new case <Arrow />
+            </button>
+            <button type="button" onClick={() => scrollToSection("cases")} className="btn btn-secondary btn-lg">
+              Open cases
+            </button>
+          </div>
+        </Reveal>
+      </section>
+
+      <footer className="mt-32 flex flex-wrap items-center justify-between gap-4 border-t border-[var(--color-line)] pt-8 text-sm text-[var(--color-muted)]">
+        <div className="flex items-center gap-2.5">
+          <span className="flex h-6 w-6 items-center justify-center rounded-[7px] bg-black text-[11px] font-semibold text-white">O</span>
+          <span className="font-medium text-[var(--color-ink)]">OneSovereign</span>
+          <span className="hidden sm:inline">Mortgage document extraction</span>
+        </div>
+        <nav aria-label="Footer" className="-mr-2.5 flex gap-0.5">
+          <a href="#how" className="nav-link">
+            How it works
+          </a>
+          <a href="#documents" className="nav-link">
+            Documents
+          </a>
+          <a href="#cases" className="nav-link">
+            Cases
+          </a>
+        </nav>
+      </footer>
     </div>
   );
 }
 
+// A live preview of the case being created: the name and applicants update as you type.
+function CasePreview({ name, applicants }: { name: string; applicants: number }) {
+  const initial = name.charAt(0).toUpperCase();
+  const shownAvatars = Math.min(applicants, 8);
+
+  return (
+    <div aria-hidden="true" className="relative hidden min-h-[400px] sm:block">
+      <div className="pointer-events-none absolute right-[-6%] bottom-[-10%] w-[66%] max-w-[320px] lg:bottom-[-24%]">
+        <div className="doodle-in" style={{ "--delay": "300ms" } as React.CSSProperties}>
+          <Doodle src={newCaseDoodle} />
+        </div>
+      </div>
+
+      <div className="ui-font relative z-10 w-full max-w-[330px] -rotate-[1.5deg] rounded-[14px] border border-[var(--color-frame)] bg-white p-5 shadow-[var(--shadow-float)] transition-transform duration-500 ease-[var(--ease-spring)] hover:rotate-0 lg:mt-4 lg:ml-6">
+        <div className="flex items-center gap-3">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-[10px] bg-[var(--color-warm)] text-[16px] font-semibold">
+            {initial ? (
+              <span key={initial} className="pop-in">
+                {initial}
+              </span>
+            ) : (
+              <svg viewBox="0 0 16 16" width="16" height="16" fill="none" aria-hidden="true">
+                <path d="M4 1.8h5.5L12.5 5v9.2H4z" stroke="#9b9a97" strokeWidth="1.3" strokeLinejoin="round" />
+              </svg>
+            )}
+          </span>
+          <div className="min-w-0">
+            <p className="text-[11px] text-[#9b9a97]">Preview</p>
+            <p className={"truncate text-[15px] font-semibold " + (name ? "" : "text-[#b4b3b0]")}>{name || "Untitled case"}</p>
+          </div>
+        </div>
+
+        <div className="mt-5 flex items-center justify-between text-[12px]">
+          <span className="text-[#9b9a97]">Applicants</span>
+          <RollingNumber value={applicants} className="font-medium" />
+        </div>
+        <div className="mt-2 flex min-h-7 flex-wrap gap-1.5">
+          {Array.from({ length: shownAvatars }, (_, index) => (
+            <span
+              key={index}
+              className="pop-in flex h-7 w-7 items-center justify-center rounded-full text-[10px] font-semibold text-white"
+              style={{ background: ACCENTS[index % ACCENTS.length] }}
+            >
+              A{index + 1}
+            </span>
+          ))}
+          {applicants > shownAvatars && (
+            <span className="flex h-7 items-center rounded-full bg-[var(--color-warm)] px-2 text-[11px] font-medium text-[#5f5e59]">
+              +{applicants - shownAvatars}
+            </span>
+          )}
+        </div>
+
+        <div className="mt-5 border-t border-[var(--color-frame)] pt-4">
+          <p className="text-[12px] text-[#9b9a97]">Next, upload</p>
+          <ul className="mt-2.5 grid grid-cols-2 gap-x-3 gap-y-2.5">
+            {DOC_KINDS.map((doc) => (
+              <li key={doc.kind} className="flex items-center gap-2 text-[12px] text-[#5f5e59]">
+                <DocArt kind={doc.kind} size={18} weight={2.6} />
+                <span className="truncate">{doc.label}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function CaseCard({ row, accent }: { row: Case; accent: string }) {
+  const people = Math.min(row.noOfApplicant, 4);
+  return (
+    <Link
+      href={"/cases/" + row.caseId}
+      className="case-card group relative flex h-full flex-col rounded-[14px] border border-[var(--color-frame)] bg-white p-5"
+    >
+      <div className="flex items-start justify-between gap-3">
+        <span className="relative flex h-10 w-10 items-center justify-center rounded-[10px] bg-[var(--color-warm)] text-[15px] font-semibold transition-transform duration-500 ease-[var(--ease-spring)] group-hover:-rotate-6">
+          {row.caseName.trim().charAt(0).toUpperCase() || "C"}
+          <span className="absolute -right-0.5 -bottom-0.5 h-2.5 w-2.5 rounded-full ring-2 ring-white" style={{ background: accent }} />
+        </span>
+        <span className="flex h-7 w-7 items-center justify-center rounded-full text-[var(--color-faint)] transition-[background-color,color] duration-200 group-hover:bg-black group-hover:text-white">
+          <svg
+            viewBox="0 0 16 16"
+            width="12"
+            height="12"
+            fill="none"
+            aria-hidden="true"
+            className="transition-transform duration-300 ease-[var(--ease-spring)] group-hover:translate-x-px group-hover:-translate-y-px"
+          >
+            <path d="M5 11 11 5M6 5h5v5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        </span>
+      </div>
+      <p className="mt-8 truncate text-[17px] font-medium tracking-[-0.01em]">{row.caseName}</p>
+      <div className="mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-[var(--color-muted)]">
+        <span className="flex -space-x-1" aria-hidden="true">
+          {Array.from({ length: people }, (_, index) => (
+            <span key={index} className="h-3.5 w-3.5 rounded-full ring-2 ring-white" style={{ background: ACCENTS[index % ACCENTS.length] }} />
+          ))}
+        </span>
+        <span>
+          {row.noOfApplicant} applicant{row.noOfApplicant === 1 ? "" : "s"}
+        </span>
+        <span className="text-[var(--color-faint)]" aria-hidden="true">
+          ·
+        </span>
+        <span>{row.completionDate ? "Completes " + formatUtcDate(row.completionDate) : "No completion date yet"}</span>
+      </div>
+    </Link>
+  );
+}
+
+function StepButton({
+  label,
+  disabled,
+  onClick,
+  children,
+}: {
+  label: string;
+  disabled: boolean;
+  onClick: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      disabled={disabled}
+      onClick={onClick}
+      className="flex h-full w-11 items-center justify-center text-[var(--color-ink)] transition-[background-color,opacity] duration-150 hover:bg-black/[0.04] active:bg-black/[0.08] disabled:opacity-30 disabled:hover:bg-transparent"
+    >
+      <svg
+        viewBox="0 0 16 16"
+        width="14"
+        height="14"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+        aria-hidden="true"
+        className="transition-transform duration-100 [button:active:not(:disabled)_&]:scale-75"
+      >
+        {children}
+      </svg>
+    </button>
+  );
+}
+
 function Spinner() {
-  return <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white/40 border-t-white" aria-hidden="true" />;
+  return <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white/30 border-t-white" aria-hidden="true" />;
 }
