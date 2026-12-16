@@ -19,7 +19,7 @@ import {
   uploadCreditScores,
   uploadPnw,
 } from "@/lib/api";
-import { formatCadWhole, formatUtcDate, formatUtcDateLong, sumAmounts } from "@/lib/format";
+import { dealLabels, formatCadWhole, formatUtcDate, formatUtcDateLong, sumAmounts } from "@/lib/format";
 import type { AnnualIncomeResult, Application, Case, FinancialRecord, Property } from "@/lib/types";
 import closingDoodle from "@/public/illustrations/doodles/closing.svg";
 import emptyDoodle from "@/public/illustrations/doodles/empty-cases.svg";
@@ -237,22 +237,28 @@ export function CaseView() {
   const hasPnw = financialRecords.length > 0;
   const hasProperties = properties.length > 0;
   const anyUploadRunning = Object.values(busy).some(Boolean);
+  // A refinance has no purchase contract: the backend refuses the CPS upload.
+  const isRefinance = caseRow.transactionType === "REFINANCE";
+  const isAssignment = caseRow.purchaseType === "ASSIGNMENT";
+  const deal = dealLabels(caseRow);
 
-  // Step 3 waits for steps 1 and 2; the hint names the first missing one.
-  let step3Hint: string | undefined;
-  if (!hasApplicants) step3Hint = "Upload the applications (step 1) first.";
-  else if (!hasPnw) step3Hint = "Upload the Personal Net Worth (step 2) first.";
+  // Every document after the applications only needs the applicants. The net worth statement is
+  // optional, so nothing waits for it.
+  const step2Hint = hasApplicants ? undefined : "Upload the applications (step 1) first.";
 
-  let cpsHint = step3Hint;
+  let cpsHint = step2Hint;
   if (!cpsHint && !hasProperties) cpsHint = "Upload the appraisal first.";
 
   const creditDone = applications.some((application) => application.creditScore !== null);
   const incomeDone = applications.some((application) => application.annualIncome !== null);
   const cpsDone = properties.some((property) => property.purchasePrice !== null) || caseRow.completionDate !== null;
 
-  // Progress across the six documents, for the header and the outline.
-  const documentsDone = [hasApplicants, hasPnw, creditDone, incomeDone, hasProperties, cpsDone].filter(Boolean).length;
-  const step3Count = [creditDone, incomeDone, hasProperties, cpsDone].filter(Boolean).length;
+  // Progress across the required documents, for the header and the outline. The net worth
+  // statement is optional and does not count.
+  const step2Required = isRefinance ? [creditDone, incomeDone, hasProperties] : [creditDone, incomeDone, hasProperties, cpsDone];
+  const step2Count = step2Required.filter(Boolean).length;
+  const documentsTotal = 1 + step2Required.length;
+  const documentsDone = (hasApplicants ? 1 : 0) + step2Count;
   const summaryHref = "/cases/" + caseId + "/summary";
 
   function stateOf(key: UploadKey, done: boolean, lockedHint?: string): DocState {
@@ -261,20 +267,24 @@ export function CaseView() {
     return done ? "done" : "todo";
   }
 
+  // In the order the backend guide lists the uploads.
   const outline: OutlineItem[] = [
     { id: "doc-applications", label: "Mortgage applications", short: "Applications", step: 1, state: stateOf("applications", hasApplicants) },
+    { id: "doc-credit", label: "Credit bureau", short: "Credit", step: 2, state: stateOf("credit-scores", creditDone, step2Hint) },
+    { id: "doc-income", label: "T1 / NOA", short: "T1 / NOA", step: 2, state: stateOf("annual-incomes", incomeDone, step2Hint) },
     {
       id: "doc-pnw",
       label: "Personal net worth",
       short: "Net worth",
       step: 2,
-      state: stateOf("pnw", hasPnw, hasApplicants ? undefined : "locked"),
+      optional: true,
+      state: stateOf("pnw", hasPnw, step2Hint),
     },
-    { id: "doc-credit", label: "Credit bureau", short: "Credit", step: 3, state: stateOf("credit-scores", creditDone, step3Hint) },
-    { id: "doc-income", label: "T1 / NOA", short: "T1 / NOA", step: 3, state: stateOf("annual-incomes", incomeDone, step3Hint) },
-    { id: "doc-appraisal", label: "Appraisal", short: "Appraisal", step: 3, state: stateOf("appraisal", hasProperties, step3Hint) },
-    { id: "doc-cps", label: "Purchase contract", short: "Contract", step: 3, state: stateOf("cps", cpsDone, cpsHint) },
+    { id: "doc-appraisal", label: "Appraisal", short: "Appraisal", step: 2, state: stateOf("appraisal", hasProperties, step2Hint) },
   ];
+  if (!isRefinance) {
+    outline.push({ id: "doc-cps", label: "Purchase contract", short: "Contract", step: 2, state: stateOf("cps", cpsDone, cpsHint) });
+  }
 
   // The few words each overview row shows once its document is read.
   const totalNetWorth = sumAmounts(financialRecords.map((record) => record.netWorth));
@@ -285,7 +295,7 @@ export function CaseView() {
   const taxYears = Array.from(new Set(applications.flatMap((application) => (application.taxYear === null ? [] : [application.taxYear])))).sort();
   const withIncome = applications.filter((application) => application.annualIncome !== null).length;
 
-  const waitingFor = !hasApplicants ? "Waiting for applications" : !hasPnw ? "Waiting for net worth" : undefined;
+  const waitingFor = hasApplicants ? undefined : "Waiting for applications";
   const values: Record<string, { value?: string; note: string }> = {
     "doc-applications": {
       value:
@@ -303,7 +313,7 @@ export function CaseView() {
           : financialRecords.length === 1
             ? `${formatCadWhole(totalNetWorth)} ${financialRecords[0].netWorthType === "COMBINED" ? "combined" : "individual"}`
             : `${formatCadWhole(totalNetWorth)} · ${financialRecords.length} statements`,
-      note: hasApplicants ? "Not uploaded" : "Waiting for applications",
+      note: waitingFor ?? "Optional",
     },
     "doc-credit": {
       value: scores.length <= 2 ? scores.join(" · ") : `${Math.min(...scores)}–${Math.max(...scores)}`,
@@ -338,31 +348,48 @@ export function CaseView() {
     "doc-appraisal": "appraisal",
     "doc-cps": "cps",
   };
-  const nextId = outline.find((item) => item.state === "todo")?.id;
+  // The optional net worth statement never asks to be uploaded next.
+  const nextId = outline.find((item) => item.state === "todo" && !item.optional)?.id;
   const overview: OverviewRow[] = outline.map((item) => ({
     id: item.id,
     kind: KINDS[item.id],
     label: item.label,
     short: item.short,
     state: item.state,
+    optional: item.optional,
     next: item.id === nextId,
     ...values[item.id],
   }));
 
+  const totalAppraised = sumAmounts(properties.map((property) => property.appraisedValue));
+
+  // A refinance has no price or deposit: its property figure is the appraised value.
+  const propertyFigures: KeyFigure[] = isRefinance
+    ? [
+        {
+          label: "Appraised value",
+          value: totalAppraised,
+          note: totalAppraised !== null && properties.length > 1 ? `${properties.length} properties` : "From the appraisal",
+        },
+      ]
+    : [
+        {
+          label: "Purchase price",
+          value: totalPrice,
+          note: totalPrice === null ? "From the contract" : properties.length > 1 ? `${properties.length} properties` : "From the contract",
+        },
+        {
+          label: "Deposit",
+          value: totalDeposit,
+          note:
+            totalDeposit !== null && totalPrice
+              ? `${((totalDeposit / totalPrice) * 100).toFixed(1)}% of the price`
+              : "From the contract",
+        },
+      ];
+
   const figures: KeyFigure[] = [
-    {
-      label: "Purchase price",
-      value: totalPrice,
-      note: totalPrice === null ? "From the contract" : properties.length > 1 ? `${properties.length} properties` : "From the contract",
-    },
-    {
-      label: "Deposit",
-      value: totalDeposit,
-      note:
-        totalDeposit !== null && totalPrice
-          ? `${((totalDeposit / totalPrice) * 100).toFixed(1)}% of the price`
-          : "From the contract",
-    },
+    ...propertyFigures,
     {
       label: "Annual income",
       value: totalIncome,
@@ -373,7 +400,7 @@ export function CaseView() {
       value: totalNetWorth,
       note:
         totalNetWorth === null
-          ? "From the statements"
+          ? "Optional statement"
           : `${financialRecords.length} statement${financialRecords.length === 1 ? "" : "s"}`,
     },
   ];
@@ -395,7 +422,7 @@ export function CaseView() {
           <div className="mt-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-4">
             <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
               <h1 className="case-title min-w-0 break-words">{caseRow.caseName}</h1>
-              <CaseStatus read={documentsDone} total={6} busy={anyUploadRunning} />
+              <CaseStatus read={documentsDone} total={documentsTotal} busy={anyUploadRunning} />
             </div>
             <Link
               href={summaryHref}
@@ -409,6 +436,15 @@ export function CaseView() {
           </div>
 
           <dl className="mt-6 grid max-w-2xl grid-cols-[7.25rem_minmax(0,1fr)] gap-y-0.5 text-[15px] sm:grid-cols-[8.5rem_minmax(0,1fr)]">
+            {deal.length > 0 && (
+              <Property label="Deal" icon={<DealIcon />}>
+                {deal.map((label) => (
+                  <span key={label} className="chip">
+                    {label}
+                  </span>
+                ))}
+              </Property>
+            )}
             <Property label="Applicants" icon={<PeopleIcon />}>
               {hasApplicants ? (
                 <>
@@ -433,7 +469,10 @@ export function CaseView() {
               )}
             </Property>
             <Property label="Completion" icon={<CalendarIcon />}>
-              {caseRow.completionDate ? (
+              {isRefinance ? (
+                // No purchase contract to read it from, so it is entered here.
+                <CompletionDateField caseRow={caseRow} onSaved={setCaseRow} />
+              ) : caseRow.completionDate ? (
                 formatUtcDateLong(caseRow.completionDate)
               ) : (
                 <span className="text-[var(--color-faint)]">Read from the purchase contract</span>
@@ -481,7 +520,7 @@ export function CaseView() {
             bulk={bulk}
             kind="applications"
             title="Mortgage applications"
-            description={`Reads the applicant names. Expects ${caseRow.noOfApplicant} applicant${caseRow.noOfApplicant === 1 ? "" : "s"}.`}
+            description={`Reads the applicant names${isAssignment ? ", and who is the assignor and the assignee" : ""}. Expects ${caseRow.noOfApplicant} applicant${caseRow.noOfApplicant === 1 ? "" : "s"}; a spouse only named on the form is left out.`}
             done={hasApplicants}
             reuploadHint={hasApplicants ? "Delete the applicants to upload the applications again." : undefined}
             busy={!!busy.applications}
@@ -501,37 +540,17 @@ export function CaseView() {
           >
             {hasApplicants && (
               <ExtractedPanel>
-                <ApplicantNames applications={applications} />
+                <ApplicantNames applications={applications} showRoles={isAssignment} />
               </ExtractedPanel>
             )}
           </DocumentBlock>
         </Reveal>
 
-        <StepLabel number={2} done={hasPnw} text="Net worth per statement, and who each combined statement covers." />
-        <Reveal>
-          <DocumentBlock
-            id="doc-pnw"
-            summary={values["doc-pnw"].value}
-            bulk={bulk}
-            kind="pnw"
-            title="Personal net worth"
-            description="Reads each statement's net worth. Uploading again replaces the previous result."
-            done={hasPnw}
-            lockedHint={hasApplicants ? undefined : "Upload the applications (step 1) first."}
-            busy={!!busy.pnw}
-            onUpload={handlePnw}
-            onInvalid={toast.showError}
-            emptyText="Net worth per statement appears here after the upload."
-          >
-            {hasPnw && (
-              <ExtractedPanel>
-                <NetWorthFields records={financialRecords} />
-              </ExtractedPanel>
-            )}
-          </DocumentBlock>
-        </Reveal>
-
-        <StepLabel number={3} done={step3Count === 4} text={`Credit, income and property. ${step3Count} of 4 done.`} />
+        <StepLabel
+          number={2}
+          done={step2Count === step2Required.length}
+          text={`Credit, income, net worth and property, in any order. ${step2Count} of ${step2Required.length} done; net worth is optional.`}
+        />
         <div className="divide-y divide-[var(--color-line)]">
           <Reveal>
             <DocumentBlock
@@ -542,7 +561,7 @@ export function CaseView() {
               title="Credit bureau"
               description="Reads each applicant's credit score (Equifax, TransUnion)."
               done={creditDone}
-              lockedHint={step3Hint}
+              lockedHint={step2Hint}
               busy={!!busy["credit-scores"]}
               onUpload={handleCreditScores}
               onInvalid={toast.showError}
@@ -565,7 +584,7 @@ export function CaseView() {
               title="T1 / NOA"
               description="Reads line 15000 total income. Newest tax year wins; an NOA wins over a T1 for the same year."
               done={incomeDone}
-              lockedHint={step3Hint}
+              lockedHint={step2Hint}
               busy={!!busy["annual-incomes"]}
               onUpload={handleAnnualIncomes}
               onInvalid={toast.showError}
@@ -581,18 +600,42 @@ export function CaseView() {
 
           <Reveal>
             <DocumentBlock
+              id="doc-pnw"
+              summary={values["doc-pnw"].value}
+              bulk={bulk}
+              kind="pnw"
+              title="Personal net worth"
+              optional
+              description="Reads each statement's net worth, if the borrower provides one. Uploading again replaces the previous result."
+              done={hasPnw}
+              lockedHint={step2Hint}
+              busy={!!busy.pnw}
+              onUpload={handlePnw}
+              onInvalid={toast.showError}
+              emptyText="Net worth per statement appears here after the upload. The case and its summary work without it."
+            >
+              {hasPnw && (
+                <ExtractedPanel>
+                  <NetWorthFields records={financialRecords} />
+                </ExtractedPanel>
+              )}
+            </DocumentBlock>
+          </Reveal>
+
+          <Reveal>
+            <DocumentBlock
               id="doc-appraisal"
               summary={values["doc-appraisal"].value}
               bulk={bulk}
               kind="appraisal"
               title="Appraisal"
-              description="Reads the property addresses. Uploading again replaces the case's properties."
+              description="Reads the property addresses and the appraised value. Uploading again replaces the case's properties."
               done={hasProperties}
-              lockedHint={step3Hint}
+              lockedHint={step2Hint}
               busy={!!busy.appraisal}
               onUpload={handleAppraisal}
               onInvalid={toast.showError}
-              emptyText="Property addresses appear here after the upload."
+              emptyText="Property addresses and the appraised value appear here after the upload."
             >
               {hasProperties && (
                 <ExtractedPanel>
@@ -602,41 +645,47 @@ export function CaseView() {
             </DocumentBlock>
           </Reveal>
 
-          <Reveal>
-            <DocumentBlock
-              id="doc-cps"
-              summary={values["doc-cps"].value}
-              bulk={bulk}
-              kind="cps"
-              title="Contract of Purchase and Sale"
-              description="Reads the purchase price, the deposit and the completion date."
-              done={cpsDone}
-              lockedHint={cpsHint}
-              busy={!!busy.cps}
-              onUpload={handleCps}
-              onInvalid={toast.showError}
-            >
-              <ExtractedPanel label={cpsDone ? "Extracted" : "Enter by hand or upload"}>
-                <CpsFields
-                  properties={properties}
-                  completionDate={<CompletionDateField caseRow={caseRow} onSaved={setCaseRow} />}
-                />
-              </ExtractedPanel>
-            </DocumentBlock>
-          </Reveal>
+          {!isRefinance && (
+            <Reveal>
+              <DocumentBlock
+                id="doc-cps"
+                summary={values["doc-cps"].value}
+                bulk={bulk}
+                kind="cps"
+                title="Contract of Purchase and Sale"
+                description="Reads the purchase price, the deposit and the completion date."
+                done={cpsDone}
+                lockedHint={cpsHint}
+                busy={!!busy.cps}
+                onUpload={handleCps}
+                onInvalid={toast.showError}
+              >
+                <ExtractedPanel label={cpsDone ? "Extracted" : "Enter by hand or upload"}>
+                  <CpsFields
+                    properties={properties}
+                    completionDate={<CompletionDateField caseRow={caseRow} onSaved={setCaseRow} />}
+                  />
+                </ExtractedPanel>
+              </DocumentBlock>
+            </Reveal>
+          )}
         </div>
 
         <Reveal>
           <section className="stage mt-16 flex flex-col items-center gap-6 px-6 py-10 text-center sm:flex-row sm:px-10 sm:text-left">
             <div className="doodle-hover w-[130px] shrink-0 sm:w-[150px]">
               <div className="doodle-in">
-                <Doodle src={documentsDone === 6 ? closingDoodle : readerDoodle} />
+                <Doodle src={documentsDone === documentsTotal ? closingDoodle : readerDoodle} />
               </div>
             </div>
             <div className="min-w-0 flex-1">
               <p className="eyebrow">Executive summary</p>
               <h2 className="mt-2 text-[26px] leading-tight font-medium tracking-[-0.025em]">
-                {documentsDone === 6 ? "All six documents are read." : `${documentsDone} of 6 documents read.`}
+                {documentsDone === documentsTotal
+                  ? hasPnw
+                    ? "All documents are read."
+                    : "All required documents are read."
+                  : `${documentsDone} of ${documentsTotal} required documents read.`}
               </h2>
               <p className="mt-2 max-w-md text-[var(--color-muted)]">
                 {hasApplicants
@@ -775,6 +824,15 @@ function PeopleIcon() {
     <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" aria-hidden="true">
       <circle cx="6" cy="5.5" r="2.3" />
       <path d="M1.8 13c.6-2.3 2.2-3.6 4.2-3.6s3.6 1.3 4.2 3.6M10.6 3.4a2.3 2.3 0 0 1 0 4.3M12 9.6c1.1.5 1.9 1.6 2.2 3.4" />
+    </svg>
+  );
+}
+
+function DealIcon() {
+  return (
+    <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M2.5 7.2 8 2.5l5.5 4.7V13a.8.8 0 0 1-.8.8H3.3a.8.8 0 0 1-.8-.8z" />
+      <path d="M6.3 13.8V9.6h3.4v4.2" />
     </svg>
   );
 }

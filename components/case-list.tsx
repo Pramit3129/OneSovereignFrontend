@@ -5,8 +5,14 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
 import { createCase, errorMessage, listCases } from "@/lib/api";
-import { formatUtcDate } from "@/lib/format";
-import type { Case } from "@/lib/types";
+import {
+  DEAL_TYPE_LABELS,
+  PURCHASE_TYPE_LABELS,
+  TRANSACTION_TYPE_LABELS,
+  dealLabels,
+  formatUtcDate,
+} from "@/lib/format";
+import type { Case, DealType, PurchaseType, TransactionType } from "@/lib/types";
 import closingDoodle from "@/public/illustrations/doodles/closing.svg";
 import emptyDoodle from "@/public/illustrations/doodles/empty-cases.svg";
 import newCaseDoodle from "@/public/illustrations/doodles/new-case.svg";
@@ -22,6 +28,10 @@ import { useToast } from "./toast-provider";
 const ACCENTS = [ART.blue, ART.coral, ART.green, ART.yellow, ART.purple, ART.orange];
 const MAX_APPLICANTS = 20;
 
+const DEAL_TYPES = Object.keys(DEAL_TYPE_LABELS) as DealType[];
+const TRANSACTION_TYPES = Object.keys(TRANSACTION_TYPE_LABELS) as TransactionType[];
+const PURCHASE_TYPES = Object.keys(PURCHASE_TYPE_LABELS) as PurchaseType[];
+
 export function CaseList() {
   const router = useRouter();
   const toast = useToast();
@@ -31,8 +41,13 @@ export function CaseList() {
 
   const [caseName, setCaseName] = useState("");
   const [applicants, setApplicants] = useState(1);
+  // No default deal type: the broker has to choose land or house.
+  const [dealType, setDealType] = useState<DealType | "">("");
+  const [transactionType, setTransactionType] = useState<TransactionType>("PURCHASE");
+  const [purchaseType, setPurchaseType] = useState<PurchaseType>("INDIVIDUAL");
   const [creating, setCreating] = useState(false);
   const nameInput = useRef<HTMLInputElement>(null);
+  const dealTypeInput = useRef<HTMLSelectElement>(null);
 
   useEffect(() => {
     listCases()
@@ -50,10 +65,15 @@ export function CaseList() {
       nameInput.current?.focus();
       return;
     }
+    if (dealType === "") {
+      toast.showError("Choose the deal type: land or house.");
+      dealTypeInput.current?.focus();
+      return;
+    }
 
     setCreating(true);
     try {
-      const created = await createCase(name, applicants);
+      const created = await createCase({ caseName: name, noOfApplicant: applicants, dealType, transactionType, purchaseType });
       toast.showSuccess("Case created.");
       router.push("/cases/" + created.caseId);
     } catch (error) {
@@ -99,7 +119,7 @@ export function CaseList() {
             <div>
               <p className="eyebrow">New case</p>
               <h2 className="section-title mt-3">Start a new case</h2>
-              <p className="lede mt-4 max-w-md">Name it and set the applicants. You&apos;ll upload its documents step by step next.</p>
+              <p className="lede mt-4 max-w-md">Name it, set the applicants and the deal. You&apos;ll upload its documents step by step next.</p>
 
               <form onSubmit={handleCreate} className="mt-10 flex max-w-md flex-col gap-6">
                 <label className="flex flex-col gap-2 text-sm font-medium">
@@ -142,7 +162,69 @@ export function CaseList() {
                       {applicants === 1 ? "One applicant" : applicants + " applicants"}
                     </span>
                   </div>
+                  <span className="text-[13px] font-normal text-[var(--color-faint)]">
+                    Real applicants only. A spouse who is only named on the form doesn&apos;t count.
+                  </span>
                 </div>
+
+                <label className="flex flex-col gap-2 text-sm font-medium">
+                  Deal type
+                  <select
+                    ref={dealTypeInput}
+                    value={dealType}
+                    onChange={(event) => setDealType(event.target.value as DealType)}
+                    data-empty={dealType === ""}
+                    className="input input-lg select"
+                  >
+                    <option value="" disabled>
+                      Choose land or house
+                    </option>
+                    {DEAL_TYPES.map((value) => (
+                      <option key={value} value={value}>
+                        {DEAL_TYPE_LABELS[value]}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                <div className="grid gap-6 sm:grid-cols-2 sm:gap-4">
+                  <label className="flex flex-col gap-2 text-sm font-medium">
+                    Transaction
+                    <select
+                      value={transactionType}
+                      onChange={(event) => setTransactionType(event.target.value as TransactionType)}
+                      className="input input-lg select"
+                    >
+                      {TRANSACTION_TYPES.map((value) => (
+                        <option key={value} value={value}>
+                          {TRANSACTION_TYPE_LABELS[value]}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="flex flex-col gap-2 text-sm font-medium">
+                    Purchase type
+                    <select
+                      value={purchaseType}
+                      onChange={(event) => setPurchaseType(event.target.value as PurchaseType)}
+                      className="input input-lg select"
+                    >
+                      {PURCHASE_TYPES.map((value) => (
+                        <option key={value} value={value}>
+                          {PURCHASE_TYPE_LABELS[value]}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+                {(transactionType === "REFINANCE" || purchaseType === "ASSIGNMENT") && (
+                  <ul className="rise-in -mt-2 flex flex-col gap-1 text-[13px] text-[var(--color-muted)]">
+                    {transactionType === "REFINANCE" && <li>A refinance has no purchase contract, so that upload is skipped.</li>}
+                    {purchaseType === "ASSIGNMENT" && (
+                      <li>The application forms need to show who is the assignor and who is the assignee.</li>
+                    )}
+                  </ul>
+                )}
 
                 <button type="submit" disabled={creating} className="btn btn-primary btn-lg group mt-2 w-full">
                   {creating ? (
@@ -158,7 +240,12 @@ export function CaseList() {
               </form>
             </div>
 
-            <CasePreview name={caseName.trim()} applicants={applicants} />
+            <CasePreview
+              name={caseName.trim()}
+              applicants={applicants}
+              deal={dealType === "" ? [] : dealLabels({ dealType, transactionType, purchaseType })}
+              refinance={transactionType === "REFINANCE"}
+            />
           </div>
         </Reveal>
       </section>
@@ -275,9 +362,21 @@ export function CaseList() {
 }
 
 // A live preview of the case being created: the name and applicants update as you type.
-function CasePreview({ name, applicants }: { name: string; applicants: number }) {
+function CasePreview({
+  name,
+  applicants,
+  deal,
+  refinance,
+}: {
+  name: string;
+  applicants: number;
+  deal: string[];
+  refinance: boolean;
+}) {
   const initial = name.charAt(0).toUpperCase();
   const shownAvatars = Math.min(applicants, 8);
+  // A refinance has no purchase contract to upload.
+  const uploads = DOC_KINDS.filter((doc) => !(refinance && doc.kind === "cps"));
 
   return (
     <div aria-hidden="true" className="relative hidden min-h-[400px] sm:block">
@@ -306,7 +405,18 @@ function CasePreview({ name, applicants }: { name: string; applicants: number })
           </div>
         </div>
 
-        <div className="mt-5 flex items-center justify-between text-[12px]">
+        <div className="mt-5 flex items-center justify-between gap-3 text-[12px]">
+          <span className="text-[#9b9a97]">Deal</span>
+          {deal.length > 0 ? (
+            <span key={deal.join()} className="pop-in truncate font-medium">
+              {deal.join(" · ")}
+            </span>
+          ) : (
+            <span className="text-[#b4b3b0]">Not chosen</span>
+          )}
+        </div>
+
+        <div className="mt-3 flex items-center justify-between text-[12px]">
           <span className="text-[#9b9a97]">Applicants</span>
           <RollingNumber value={applicants} className="font-medium" />
         </div>
@@ -330,7 +440,7 @@ function CasePreview({ name, applicants }: { name: string; applicants: number })
         <div className="mt-5 border-t border-[var(--color-frame)] pt-4">
           <p className="text-[12px] text-[#9b9a97]">Next, upload</p>
           <ul className="mt-2.5 grid grid-cols-2 gap-x-3 gap-y-2.5">
-            {DOC_KINDS.map((doc) => (
+            {uploads.map((doc) => (
               <li key={doc.kind} className="flex items-center gap-2 text-[12px] text-[#5f5e59]">
                 <DocArt kind={doc.kind} size={18} weight={2.6} />
                 <span className="truncate">{doc.label}</span>
@@ -345,6 +455,7 @@ function CasePreview({ name, applicants }: { name: string; applicants: number })
 
 function CaseCard({ row, accent }: { row: Case; accent: string }) {
   const people = Math.min(row.noOfApplicant, 4);
+  const deal = dealLabels(row);
   return (
     <Link
       href={"/cases/" + row.caseId}
@@ -369,6 +480,7 @@ function CaseCard({ row, accent }: { row: Case; accent: string }) {
         </span>
       </div>
       <p className="mt-8 truncate text-[17px] font-medium tracking-[-0.01em]">{row.caseName}</p>
+      {deal.length > 0 && <p className="mt-1 truncate text-sm text-[var(--color-ink-2)]">{deal.join(" · ")}</p>}
       <div className="mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-[var(--color-muted)]">
         <span className="flex -space-x-1" aria-hidden="true">
           {Array.from({ length: people }, (_, index) => (

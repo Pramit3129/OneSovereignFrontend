@@ -11,7 +11,8 @@ import { LockIcon } from "./document-block";
 import { ART } from "./landing-art";
 import { jumpTo } from "./motion";
 
-export type OutlineItem = { id: string; label: string; short: string; step: number; state: DocState };
+// An optional document (the net worth statement) is listed but left out of the progress count.
+export type OutlineItem = { id: string; label: string; short: string; step: number; state: DocState; optional?: boolean };
 
 // Which block is being read: the last one whose top has passed a line a third of the way down the
 // viewport. None while the reader is still above the first one (in the overview); at the very bottom
@@ -56,7 +57,8 @@ function useActiveSection(ids: string[]) {
 export function CaseSidebar({ caseId, caseName, items }: { caseId: string; caseName?: string; items?: OutlineItem[] }) {
   const docs = items ?? [];
   const active = useActiveSection(docs.map((item) => item.id));
-  const done = docs.filter((item) => item.state === "done").length;
+  const required = docs.filter((item) => !item.optional);
+  const done = required.filter((item) => item.state === "done").length;
   const [cases, setCases] = useState<Case[] | null>(null);
 
   useEffect(() => {
@@ -70,8 +72,14 @@ export function CaseSidebar({ caseId, caseName, items }: { caseId: string; caseN
   }, []);
 
   // Until the list arrives (or if it fails), the open case stands alone.
-  const list: { caseId: string; caseName: string }[] = cases && cases.length > 0 ? [...cases] : [];
-  if (caseName && !list.some((row) => row.caseId === caseId)) list.unshift({ caseId, caseName });
+  // Each case is listed once, even if a response repeats one: the rows are keyed by caseId.
+  const list: { caseId: string; caseName: string }[] = [];
+  for (const row of cases ?? []) {
+    if (!list.some((item) => item.caseId === row.caseId)) list.push(row);
+  }
+  // While Next.js navigates away, the page renders once more with the next route's params, so
+  // caseId can be undefined: only add the open case when there is one.
+  if (caseId && caseName && !list.some((row) => row.caseId === caseId)) list.unshift({ caseId, caseName });
 
   return (
     <aside className="sticky top-0 hidden h-screen flex-col self-start border-r border-[var(--color-frame)] bg-[var(--color-warm-2)] lg:flex print:hidden">
@@ -96,11 +104,11 @@ export function CaseSidebar({ caseId, caseName, items }: { caseId: string; caseN
             row.caseId === caseId ? (
               <li key={row.caseId}>
                 <Link href={"/cases/" + row.caseId} aria-current="page" className="outline-link">
-                  {docs.length > 0 ? <ProgressRing value={done} total={docs.length} /> : <PageIcon />}
+                  {required.length > 0 ? <ProgressRing value={done} total={required.length} /> : <PageIcon />}
                   <span className="min-w-0 flex-1 truncate">{caseName ?? row.caseName}</span>
-                  {docs.length > 0 && (
+                  {required.length > 0 && (
                     <span className="text-[11px] font-normal text-[var(--color-faint)] tabular-nums">
-                      {done}/{docs.length}
+                      {done}/{required.length}
                     </span>
                   )}
                 </Link>
@@ -111,6 +119,9 @@ export function CaseSidebar({ caseId, caseName, items }: { caseId: string; caseN
                         <a href={"#" + item.id} onClick={jumpTo(item.id)} aria-current={active === item.id} className="outline-link outline-sub">
                           <StateIcon state={item.state} small />
                           <span className="truncate">{item.label}</span>
+                          {item.optional && item.state !== "done" && (
+                            <span className="ml-auto shrink-0 text-[11px] font-normal text-[var(--color-faint)]">Optional</span>
+                          )}
                         </a>
                       </li>
                     ))}

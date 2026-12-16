@@ -233,6 +233,23 @@ body {
   padding: 0 0.625rem;
   font-size: 0.875rem;
 }
+/* A native <select> styled as .input, with its own chevron. */
+.select {
+  appearance: none;
+  cursor: pointer;
+  padding-right: 2.5rem;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none'%3E%3Cpath d='M4 6l4 4 4-4' stroke='%239b9a97' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.875rem center;
+  background-size: 14px 14px;
+}
+.select option {
+  color: var(--color-ink);
+}
+/* Nothing chosen yet: the placeholder option reads like an input placeholder. */
+.select[data-empty="true"] {
+  color: var(--color-faint);
+}
 
 /* ---------- Chips ---------- */
 .chip {
@@ -1263,11 +1280,40 @@ tr:focus-within .row-action,
   .key-cell:nth-child(n + 3) {
     border-top: 1px solid var(--color-frame);
   }
+  /* The summary's cover figures stack in one column on phones. */
+  .cover-figures .key-cell + .key-cell {
+    border-left: 0;
+    border-top: 1px solid var(--color-frame);
+  }
 }
 
+/* Every printed page gets the summary's own footer, as in the broker's Word template: the
+   confidentiality line and the page number. Defining a margin box also keeps the browser from
+   printing its own header and footer (date, page title, URL) over the document. */
 @page {
   size: A4;
-  margin: 12mm;
+  margin: 14mm 12mm 18mm;
+
+  /* Empty on purpose: it only claims the top margin, so the browser leaves it blank. */
+  @top-center {
+    content: "";
+  }
+  @bottom-left {
+    content: "CONFIDENTIAL INFORMATION. This transmission and any associated attachments are only for the use of the intended individuals.";
+    width: 75%;
+    vertical-align: middle;
+    font-family: var(--font-geist-sans), system-ui, sans-serif;
+    font-size: 7.5pt;
+    line-height: 1.4;
+    color: #8a8985;
+  }
+  @bottom-right {
+    content: "Page " counter(page) " of " counter(pages);
+    vertical-align: middle;
+    font-family: var(--font-geist-sans), system-ui, sans-serif;
+    font-size: 7.5pt;
+    color: #8a8985;
+  }
 }
 
 @media print {
@@ -1291,10 +1337,19 @@ tr:focus-within .row-action,
     box-shadow: none;
     border-radius: 0;
     max-width: none;
-    padding: 0;
+    /* 1px each side: Chrome does not paint a table border that sits exactly on the page's right edge. */
+    padding: 0 1px;
   }
   .summary-title {
     font-size: 30px;
+  }
+  /* The warm screen hairlines vanish against tinted cells on paper: print the table rules darker. */
+  .summary-table,
+  .summary-table tbody,
+  .summary-table tr,
+  .summary-table th,
+  .summary-table td {
+    border-color: #d6d4d0;
   }
 
   /* Sections not yet scrolled to still print. */

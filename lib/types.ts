@@ -3,10 +3,19 @@
 
 export type DecimalString = string;
 
+export type DealType = "LAND" | "HOUSE";
+export type TransactionType = "PURCHASE" | "REFINANCE";
+// ASSIGNMENT: the original buyer (assignor) hands the purchase contract to a new buyer (assignee).
+export type PurchaseType = "INDIVIDUAL" | "ASSIGNMENT";
+export type AssignmentRole = "ASSIGNOR" | "ASSIGNEE";
+
 export type Case = {
   caseId: string;
   caseName: string;
   noOfApplicant: number;
+  dealType: DealType;
+  transactionType: TransactionType;
+  purchaseType: PurchaseType;
   // ISO string at midnight UTC, e.g. "2027-03-15T00:00:00.000Z".
   completionDate: string | null;
   serviceCost: DecimalString | null;
@@ -20,6 +29,8 @@ export type Application = {
   creditScore: number | null;
   annualIncome: DecimalString | null;
   taxYear: number | null;
+  // Null unless the case is an ASSIGNMENT.
+  assignmentRole: AssignmentRole | null;
   caseId: string;
 };
 
@@ -40,6 +51,8 @@ export type Property = {
   legalAddress: string | null;
   purchasePrice: DecimalString | null;
   depositGiven: DecimalString | null;
+  // Market value from the appraisal report.
+  appraisedValue: DecimalString | null;
   caseId: string;
 };
 
@@ -63,6 +76,7 @@ export type ApplicantSummary = {
   annualIncome: DecimalString | null;
   taxYear: number | null;
   role: SummaryRole;
+  assignmentRole: AssignmentRole | null;
   primaryApplicantId: string | null;
   secondaryApplicants: ApplicantRef[];
   financialRecord: {
@@ -78,6 +92,15 @@ export type ExecutiveSummary = {
   case: Case;
   applicants: ApplicantSummary[];
   properties: Property[];
+};
+
+export type NewCase = {
+  caseName: string;
+  // Real applicants only, not a spouse who is only named on the form.
+  noOfApplicant: number;
+  dealType: DealType;
+  transactionType: TransactionType;
+  purchaseType: PurchaseType;
 };
 
 export type ApplicationUpdate = {

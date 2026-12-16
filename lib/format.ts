@@ -1,3 +1,5 @@
+import type { AssignmentRole, Case, DealType, PurchaseType, TransactionType } from "./types";
+
 const cadFormatter = new Intl.NumberFormat("en-CA", {
   style: "currency",
   currency: "CAD",
@@ -73,4 +75,19 @@ export function formatUtcDateLong(iso: string | null): string {
 export function formatTaxYear(taxYear: number | null): string {
   if (taxYear === null) return "—";
   return `${taxYear} T1/NOA`;
+}
+
+export const DEAL_TYPE_LABELS: Record<DealType, string> = { LAND: "Land", HOUSE: "House" };
+export const TRANSACTION_TYPE_LABELS: Record<TransactionType, string> = { PURCHASE: "Purchase", REFINANCE: "Refinance" };
+export const PURCHASE_TYPE_LABELS: Record<PurchaseType, string> = { INDIVIDUAL: "Individual", ASSIGNMENT: "Assignment" };
+export const ASSIGNMENT_ROLE_LABELS: Record<AssignmentRole, string> = { ASSIGNOR: "Assignor", ASSIGNEE: "Assignee" };
+
+// ["House", "Purchase", "Assignment"]: the deal in a few words. The purchase type is only named for
+// an assignment. A field the backend did not send is left out.
+export function dealLabels(caseRow: Pick<Case, "dealType" | "transactionType" | "purchaseType">): string[] {
+  const labels: string[] = [];
+  if (caseRow.dealType) labels.push(DEAL_TYPE_LABELS[caseRow.dealType]);
+  if (caseRow.transactionType) labels.push(TRANSACTION_TYPE_LABELS[caseRow.transactionType]);
+  if (caseRow.purchaseType === "ASSIGNMENT") labels.push(PURCHASE_TYPE_LABELS.ASSIGNMENT);
+  return labels;
 }

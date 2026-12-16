@@ -20,11 +20,14 @@ export type OverviewRow = {
   note: string;
   // The first document still to upload: its row invites the upload.
   next?: boolean;
+  // Not needed for the case (the net worth statement): left out of the "read" count.
+  optional?: boolean;
 };
 
 // The case at a glance: one line per document with what was read from it, like the hero mockup.
 export function DocumentsOverview({ rows }: { rows: OverviewRow[] }) {
-  const read = rows.filter((row) => row.state === "done").length;
+  const required = rows.filter((row) => !row.optional);
+  const read = required.filter((row) => row.state === "done").length;
 
   return (
     <section aria-labelledby="overview-title" className="mt-12">
@@ -33,11 +36,11 @@ export function DocumentsOverview({ rows }: { rows: OverviewRow[] }) {
           Documents
         </h2>
         <span className="text-sm text-[var(--color-muted)] tabular-nums">
-          {read} of {rows.length} read
+          {read} of {required.length} read
         </span>
       </div>
       <div className="mt-3 h-[3px] overflow-hidden rounded-full bg-[#efeeec]" aria-hidden="true">
-        <div className="meter meter-in h-full rounded-full bg-[var(--color-ink)]" style={{ transform: `scaleX(${read / rows.length})` }} />
+        <div className="meter meter-in h-full rounded-full bg-[var(--color-ink)]" style={{ transform: `scaleX(${read / required.length})` }} />
       </div>
 
       <ul className="stagger mt-2">
@@ -130,12 +133,18 @@ export type KeyFigure = {
   note: string;
 };
 
-// The four numbers a broker asks for first. Each counts up the first time it scrolls into view.
+// The numbers a broker asks for first (four for a purchase, three for a refinance). Each counts up the first time it scrolls into view.
 export function KeyFigures({ figures }: { figures: KeyFigure[] }) {
   const [ref, inView] = useInView<HTMLDListElement>();
 
   return (
-    <dl ref={ref} className="mt-6 grid grid-cols-2 gap-x-6 gap-y-6 rounded-[16px] bg-[var(--color-warm-2)] p-5 sm:grid-cols-4 sm:p-6">
+    <dl
+      ref={ref}
+      className={
+        "mt-6 grid grid-cols-2 gap-x-6 gap-y-6 rounded-[16px] bg-[var(--color-warm-2)] p-5 sm:p-6 " +
+        (figures.length === 3 ? "sm:grid-cols-3" : "sm:grid-cols-4")
+      }
+    >
       {figures.map((figure, index) => (
         <div key={figure.label} className="min-w-0">
           <dt className="truncate text-[13px] text-[var(--color-muted)]">{figure.label}</dt>

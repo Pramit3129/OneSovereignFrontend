@@ -5,6 +5,7 @@ import type {
   Case,
   ExecutiveSummary,
   FinancialRecord,
+  NewCase,
   Property,
 } from "./types";
 
@@ -87,8 +88,9 @@ export function getCase(caseId: string) {
   return request<Case>("/cases/" + caseId);
 }
 
-export function createCase(caseName: string, noOfApplicant: number) {
-  return sendJson<{ caseId: string }>("POST", "/cases", { caseName, noOfApplicant });
+// Always send every deal field: the backend silently defaults a missing one to LAND / PURCHASE / INDIVIDUAL.
+export function createCase(data: NewCase) {
+  return sendJson<{ caseId: string }>("POST", "/cases", data);
 }
 
 // completionDate is "YYYY-MM-DD".
@@ -159,6 +161,9 @@ const ERROR_HINTS: Record<string, string> = {
   no_applicants: "Upload the applications (step 1) first.",
   no_properties: "Upload the appraisal first.",
   applications_exist: "Applicants were already extracted for this case.",
+  applicant_count_mismatch: "Count only the real applicants, not a spouse who is only named on the form.",
+  assignment_roles_missing: "An assignment needs the assignor's and the assignee's application forms.",
+  cps_not_used_for_refinance: "A refinance has no purchase contract.",
   ai_unavailable: "Set OPENAI_API_KEY on the backend.",
 };
 

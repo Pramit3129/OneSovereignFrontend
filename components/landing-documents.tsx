@@ -8,14 +8,8 @@ const DOCUMENTS: { kind: DocKind; title: string; text: string; fields: string[] 
   {
     kind: "applications",
     title: "Applications",
-    text: "Every applicant's name, so later documents land on the right person.",
-    fields: ["Applicant names"],
-  },
-  {
-    kind: "pnw",
-    title: "Personal net worth",
-    text: "The net worth on each statement, and who a combined statement covers.",
-    fields: ["Net worth", "Combined or individual"],
+    text: "Every applicant's name, so later documents land on the right person. On an assignment, who is the assignor and the assignee.",
+    fields: ["Applicant names", "Assignment role"],
   },
   {
     kind: "credit",
@@ -30,15 +24,21 @@ const DOCUMENTS: { kind: DocKind; title: string; text: string; fields: string[] 
     fields: ["Line 15000", "Tax year"],
   },
   {
+    kind: "pnw",
+    title: "Personal net worth",
+    text: "Optional. The net worth on each statement, and who a combined statement covers.",
+    fields: ["Net worth", "Combined or individual"],
+  },
+  {
     kind: "appraisal",
     title: "Appraisal",
-    text: "The proposed and legal address of each property.",
-    fields: ["Proposed address", "Legal address"],
+    text: "The proposed and legal address of each property, and its appraised value.",
+    fields: ["Proposed address", "Legal address", "Appraised value"],
   },
   {
     kind: "cps",
     title: "Purchase contract",
-    text: "Purchase price, deposit and completion date from the CPS.",
+    text: "Purchase price, deposit and completion date from the CPS. Not used for a refinance.",
     fields: ["Price", "Deposit", "Completion date"],
   },
 ];

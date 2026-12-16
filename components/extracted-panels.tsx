@@ -2,7 +2,7 @@
 
 import type { CSSProperties } from "react";
 
-import { formatCad } from "@/lib/format";
+import { ASSIGNMENT_ROLE_LABELS, formatCad } from "@/lib/format";
 import type { Application, FinancialRecord, Property } from "@/lib/types";
 
 import { ART } from "./landing-art";
@@ -62,8 +62,8 @@ export function ExtractedPanel({
   );
 }
 
-// Step 1: applicant names.
-export function ApplicantNames({ applications }: { applications: Application[] }) {
+// Step 1: applicant names, and on an assignment who is the assignor and the assignee.
+export function ApplicantNames({ applications, showRoles = false }: { applications: Application[]; showRoles?: boolean }) {
   return (
     <ol className="stagger flex flex-col text-sm">
       {applications.map((application, index) => (
@@ -74,6 +74,10 @@ export function ApplicantNames({ applications }: { applications: Application[] }
         >
           <PersonDot name={application.name} index={index} />
           <span className="min-w-0 flex-1 truncate font-medium">{application.name}</span>
+          {/* A role the documents did not give is left out, not shown as empty. */}
+          {showRoles && application.assignmentRole && (
+            <span className="chip">{ASSIGNMENT_ROLE_LABELS[application.assignmentRole]}</span>
+          )}
           <span className="text-xs text-[var(--color-faint)] tabular-nums">Applicant {index + 1}</span>
         </li>
       ))}
@@ -84,7 +88,7 @@ export function ApplicantNames({ applications }: { applications: Application[] }
 const TH = "pt-3 pb-2 text-xs font-medium text-[var(--color-muted)]";
 const ROW = "border-t border-[var(--color-line)]";
 
-// Step 2: one row per net worth statement.
+// Personal net worth (optional): one row per statement.
 export function NetWorthFields({ records }: { records: FinancialRecord[] }) {
   return (
     <table className="w-full text-left text-sm">
@@ -159,7 +163,7 @@ export function CreditScoreFields({ applications }: { applications: Application[
   );
 }
 
-// Appraisal: property addresses.
+// Appraisal: property addresses and the appraised value.
 export function AppraisalFields({ properties }: { properties: Property[] }) {
   return (
     <ul className="stagger flex flex-col text-sm">
@@ -167,6 +171,7 @@ export function AppraisalFields({ properties }: { properties: Property[] }) {
         <li key={property.propertyId} style={delay(index)} className={"row flex flex-col gap-2 px-4 py-3.5 first:border-t-0 " + ROW}>
           <Field label="Proposed address" value={property.proposedAddress} />
           <Field label="Legal address" value={property.legalAddress ?? "—"} />
+          <Field label="Appraised value" value={formatCad(property.appraisedValue)} />
         </li>
       ))}
     </ul>

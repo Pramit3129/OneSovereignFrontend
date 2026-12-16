@@ -20,12 +20,13 @@ export const ART = {
 
 export type DocKind = "applications" | "pnw" | "credit" | "income" | "appraisal" | "cps";
 
-// The six uploads of a case, in the order case-view.tsx asks for them.
+// The six uploads of a case, in the order case-view.tsx asks for them. The net worth statement is
+// optional, and a refinance has no purchase contract.
 export const DOC_KINDS: { kind: DocKind; label: string }[] = [
   { kind: "applications", label: "Applications" },
-  { kind: "pnw", label: "Personal net worth" },
   { kind: "credit", label: "Credit bureau" },
   { kind: "income", label: "T1 / NOA" },
+  { kind: "pnw", label: "Personal net worth" },
   { kind: "appraisal", label: "Appraisal" },
   { kind: "cps", label: "Purchase contract" },
 ];

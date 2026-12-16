@@ -19,6 +19,8 @@ type Props = {
   title: string;
   description: string;
   done: boolean;
+  // Not every case has this document: the block says so until it is uploaded.
+  optional?: boolean;
   // An earlier step is missing: says which, and the block takes no files.
   lockedHint?: string;
   // This document cannot be uploaded again as things are (e.g. applicants exist): says why.
@@ -57,6 +59,7 @@ export function DocumentBlock({
   title,
   description,
   done,
+  optional = false,
   lockedHint,
   reuploadHint,
   busy,
@@ -225,6 +228,7 @@ export function DocumentBlock({
               </button>
             </h3>
             <StatusChip state={state} selected={files.length} />
+            {optional && state !== "done" && files.length === 0 && <span className="chip chip-muted">Optional</span>}
           </div>
           <p className="mt-1 max-w-xl truncate text-sm leading-5 text-[var(--color-muted)] sm:whitespace-normal">{subline}</p>
         </div>
