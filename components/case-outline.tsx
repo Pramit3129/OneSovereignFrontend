@@ -6,7 +6,6 @@ import { useEffect, useRef, useState } from "react";
 import { listCases } from "@/lib/api";
 import type { Case } from "@/lib/types";
 
-import { AccountMenu } from "./account-menu";
 
 import type { DocState } from "./document-block";
 import { LockIcon } from "./document-block";
@@ -149,10 +148,6 @@ export function CaseSidebar({ caseId, caseName, items }: { caseId: string; caseN
           </li>
         </ul>
       </nav>
-
-      <div className="shrink-0 border-t border-[var(--color-frame)] px-3 py-2">
-        <AccountMenu variant="row" />
-      </div>
     </aside>
   );
 }

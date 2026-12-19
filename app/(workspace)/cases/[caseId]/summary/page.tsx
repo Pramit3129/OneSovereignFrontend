@@ -2,10 +2,6 @@ import { Suspense } from "react";
 
 import { CaseSummary } from "@/components/case-summary";
 
-// Gated by the mock auth: RequireRole (in the layout) renders this page only in the browser, once it
-// knows who is signed in, so instant-navigation validation can't see it. Remove with real auth.
-export const instant = false;
-
 // useParams needs a Suspense boundary with cacheComponents (the id is only known at request time).
 export default function CaseSummaryPage() {
   return (
