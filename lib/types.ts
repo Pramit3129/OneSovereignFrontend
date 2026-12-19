@@ -51,8 +51,9 @@ export type Property = {
   legalAddress: string | null;
   purchasePrice: DecimalString | null;
   depositGiven: DecimalString | null;
-  // Market value from the appraisal report.
-  appraisedValue: DecimalString | null;
+  // Market value from the appraisal report, as text: a plain dollar amount ("850000", no "$" or
+  // commas), or "TBC" when the report has none. Never null.
+  valuation: string;
   caseId: string;
 };
 

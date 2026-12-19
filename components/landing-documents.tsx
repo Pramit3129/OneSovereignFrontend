@@ -32,8 +32,8 @@ const DOCUMENTS: { kind: DocKind; title: string; text: string; fields: string[] 
   {
     kind: "appraisal",
     title: "Appraisal",
-    text: "The proposed and legal address of each property, and its appraised value.",
-    fields: ["Proposed address", "Legal address", "Appraised value"],
+    text: "The proposed and legal address of each property, and its valuation.",
+    fields: ["Proposed address", "Legal address", "Valuation"],
   },
   {
     kind: "cps",

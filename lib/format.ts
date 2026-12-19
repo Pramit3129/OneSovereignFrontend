@@ -38,6 +38,23 @@ export function sumAmounts(values: (string | null | undefined)[]): number | null
   return any ? total : null;
 }
 
+// What the backend stores as a property's valuation when the appraisal has none.
+export const VALUATION_TBC = "TBC";
+
+// A property's valuation ("850000" or "TBC") as a number; null when it is TBC or unreadable.
+export function valuationAmount(valuation: string | null | undefined): number | null {
+  if (!valuation || valuation === VALUATION_TBC) return null;
+  const amount = Number(valuation);
+  return Number.isNaN(amount) ? null : amount;
+}
+
+// "850000" -> "$850,000", "TBC" -> "TBC".
+export function formatValuation(valuation: string | null | undefined): string {
+  const amount = valuationAmount(valuation);
+  if (amount === null) return VALUATION_TBC;
+  return formatCad(amount).replace(/\.00$/, "");
+}
+
 // "2027-03-15T00:00:00.000Z" -> "2027-03-15".
 // The backend stores dates at midnight UTC, so read the UTC date: local time in
 // Canada is behind UTC and would show the day before.

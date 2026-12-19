@@ -15,6 +15,9 @@ import {
   formatCad,
   formatTaxYear,
   formatUtcDateLong,
+  formatValuation,
+  sumAmounts,
+  valuationAmount,
 } from "@/lib/format";
 import type { ApplicantSummary, ExecutiveSummary, Property } from "@/lib/types";
 import summaryPhoto from "@/public/images/summary-home-evening.jpg";
@@ -64,16 +67,6 @@ function buildHouseholds(applicants: ApplicantSummary[]): Household[] {
     }
   }
   return households;
-}
-
-// Adds decimal strings; null when every value is null.
-function sum(values: (string | null)[]): number | null {
-  let total: number | null = null;
-  for (const value of values) {
-    if (value === null) continue;
-    total = (total ?? 0) + Number(value);
-  }
-  return total;
 }
 
 // ["A"] -> "A", ["A", "B"] -> "A and B", ["A", "B", "C"] -> "A, B and C".
@@ -179,10 +172,17 @@ export function CaseSummary() {
   // Personal guarantors are listed household by household, like the borrower table.
   const guarantors = households.flatMap((household) => household.members.map((member) => member.name));
 
-  const totalAppraised = sum(properties.map((property) => property.appraisedValue ?? null));
+  // Loan to value: the requested loan against the valuation. Only when every property has a
+  // valuation: a TBC property would make the ratio look lower than it is.
+  const valuations = properties.map((property) => valuationAmount(property.valuation));
+  const totalValuation = valuations.includes(null) ? null : sumAmounts(valuations.map((value) => String(value)));
   const requestedLoan = caseRow.requestedLoanAmount === null ? null : Number(caseRow.requestedLoanAmount);
-  // Loan to value: the requested loan against the appraised value.
-  const ltv = requestedLoan !== null && totalAppraised ? percent(requestedLoan / totalAppraised) + " of appraised value" : null;
+  const ltv = requestedLoan !== null && totalValuation ? percent(requestedLoan / totalValuation) + " of valuation" : null;
+
+  // On an assignment, who hands the contract over and who takes it.
+  const isAssignment = caseRow.purchaseType === "ASSIGNMENT";
+  const assignors = applicants.filter((applicant) => applicant.assignmentRole === "ASSIGNOR").map((applicant) => applicant.name);
+  const assignees = applicants.filter((applicant) => applicant.assignmentRole === "ASSIGNEE").map((applicant) => applicant.name);
 
   const taxYears = Array.from(new Set(applicants.flatMap((applicant) => (applicant.taxYear === null ? [] : [applicant.taxYear])))).sort();
 
@@ -331,6 +331,12 @@ export function CaseSummary() {
                   </ul>
                 )}
               </InfoRow>
+              {isAssignment && (
+                <>
+                  <InfoRow label="Assignor">{assignors.length === 0 ? NOT_SET : joinNames(assignors)}</InfoRow>
+                  <InfoRow label="Assignee">{assignees.length === 0 ? NOT_SET : joinNames(assignees)}</InfoRow>
+                </>
+              )}
               {!isRefinance && (
                 <>
                   <InfoRow label="Purchase Price">{perProperty((property) => amount(property.purchasePrice))}</InfoRow>
@@ -339,9 +345,9 @@ export function CaseSummary() {
               )}
               <InfoRow label="Expected Valuation">
                 {perProperty((property) =>
-                  property.appraisedValue === null || property.appraisedValue === undefined
-                    ? NOT_SET
-                    : money(property.appraisedValue) + " (appraised value)",
+                  valuationAmount(property.valuation) === null
+                    ? formatValuation(property.valuation)
+                    : formatValuation(property.valuation) + " (appraised value)",
                 )}
               </InfoRow>
               <InfoRow label="Valuation Method">{NOT_SET}</InfoRow>
@@ -480,19 +486,20 @@ function Detail({ label, children }: { label: string; children: React.ReactNode 
   );
 }
 
-// The template's borrower table: client, credit score, and one combined net worth cell spanning
-// everyone on the same statement.
+// The template's borrower table: client, credit score, each person's own annual income, and one
+// combined net worth cell spanning everyone on the same statement.
 function BorrowerTable({ households }: { households: Household[] }) {
   const head = "px-4 py-3 font-medium text-[var(--color-muted)] print:px-3 print:py-2";
   const cell = "border-t border-[var(--color-frame)] px-4 py-3 print:px-3 print:py-2";
 
   return (
-    // Three columns fit any width once long names and the headings may wrap, so no scroll wrapper.
+    // Four columns fit any width once long names and the headings may wrap, so no scroll wrapper.
     <table className="summary-table w-full border-collapse border border-[var(--color-frame)] text-sm print:text-xs">
       <thead>
         <tr className="bg-[#f6f5f4]">
           <th className={head + " text-left"}>Client</th>
           <th className={head + " text-right"}>Credit Score</th>
+          <th className={head + " text-right"}>Annual Income</th>
           <th className={head + " text-right"}>Combined Net Worth</th>
         </tr>
       </thead>
@@ -507,6 +514,12 @@ function BorrowerTable({ households }: { households: Household[] }) {
                 )}
               </td>
               <td className={cell + " text-right tabular-nums"}>{member.creditScore ?? NOT_SET}</td>
+              <td className={cell + " text-right tabular-nums"}>
+                {amount(member.annualIncome)}
+                {member.annualIncome !== null && member.taxYear !== null && (
+                  <span className="block text-xs text-[var(--color-muted)]">{formatTaxYear(member.taxYear)}</span>
+                )}
+              </td>
               {index === 0 && (
                 <td
                   rowSpan={household.members.length}

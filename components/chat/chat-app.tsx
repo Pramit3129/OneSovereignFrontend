@@ -5,6 +5,7 @@ import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } f
 import { type MockUser, firstName, useSession } from "@/lib/mock-auth";
 import { BROKER, type Reply, STARTERS, replyTo, thinkingTime, tokenize } from "@/lib/mock-ai";
 
+import { AccountMenu } from "../account-menu";
 import { AiFace, type FaceMood, type Gaze } from "../ai-face";
 import { DocArt } from "../landing-art";
 import { Reveal } from "../motion";
@@ -80,7 +81,7 @@ function ChatWorkspace({ user }: { user: MockUser }) {
   const [drawerOpen, setDrawerOpen] = useState(false);
   // Desktop: the sidebar can be tucked away (⌘\), and stays that way across visits.
   const [railOpen, setRailOpen] = useState(() => localStorage.getItem(RAIL_KEY) !== "closed");
-  // Overflow is clipped only while the rail resizes, so the account menu's shadow isn't cut off.
+  // Overflow is clipped only while the rail resizes, so the sidebar's tooltips aren't cut off.
   const [railSettled, setRailSettled] = useState(true);
   const [away, setAway] = useState(false);
   const [hello] = useState(greeting);
@@ -339,12 +340,15 @@ function ChatWorkspace({ user }: { user: MockUser }) {
               <h1 className="truncate text-sm font-medium text-[var(--color-ink-2)]">{active.title}</h1>
             </div>
           )}
-          {active && (
-            <button type="button" onClick={() => openChat(null)} className="btn btn-ghost ml-auto shrink-0 gap-1.5 text-[13px]">
-              <ComposeIcon />
-              <span className="hidden sm:inline">New chat</span>
-            </button>
-          )}
+          <div className="ml-auto flex shrink-0 items-center gap-2">
+            {active && (
+              <button type="button" onClick={() => openChat(null)} className="btn btn-ghost gap-1.5 text-[13px]">
+                <ComposeIcon />
+                <span className="hidden sm:inline">New chat</span>
+              </button>
+            )}
+            <AccountMenu />
+          </div>
         </header>
 
         <div ref={scroller} onScroll={onScroll} className="chat-scroll min-h-0 flex-1 overflow-y-auto">

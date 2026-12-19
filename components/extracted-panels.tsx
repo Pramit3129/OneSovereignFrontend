@@ -2,7 +2,7 @@
 
 import type { CSSProperties } from "react";
 
-import { ASSIGNMENT_ROLE_LABELS, formatCad } from "@/lib/format";
+import { ASSIGNMENT_ROLE_LABELS, formatCad, formatValuation } from "@/lib/format";
 import type { Application, FinancialRecord, Property } from "@/lib/types";
 
 import { ART } from "./landing-art";
@@ -163,7 +163,7 @@ export function CreditScoreFields({ applications }: { applications: Application[
   );
 }
 
-// Appraisal: property addresses and the appraised value.
+// Appraisal: property addresses and the valuation ("TBC" when the report has none).
 export function AppraisalFields({ properties }: { properties: Property[] }) {
   return (
     <ul className="stagger flex flex-col text-sm">
@@ -171,7 +171,7 @@ export function AppraisalFields({ properties }: { properties: Property[] }) {
         <li key={property.propertyId} style={delay(index)} className={"row flex flex-col gap-2 px-4 py-3.5 first:border-t-0 " + ROW}>
           <Field label="Proposed address" value={property.proposedAddress} />
           <Field label="Legal address" value={property.legalAddress ?? "—"} />
-          <Field label="Appraised value" value={formatCad(property.appraisedValue)} />
+          <Field label="Valuation" value={formatValuation(property.valuation)} />
         </li>
       ))}
     </ul>

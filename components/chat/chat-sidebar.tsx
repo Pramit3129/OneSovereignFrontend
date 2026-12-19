@@ -2,7 +2,6 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
-import { AccountMenu } from "../account-menu";
 import { ART, DocArt, type DocKind, INK } from "../landing-art";
 import type { ChatMessage } from "./chat-thread";
 
@@ -173,7 +172,10 @@ export function ChatSidebar({
   return (
     <aside className="side flex h-dvh w-[268px] shrink-0 flex-col border-r border-[var(--color-frame)] bg-[var(--color-warm-2)]">
       <div className="flex h-14 shrink-0 items-center gap-1 px-2">
-        <AccountMenu variant="switcher" />
+        <span className="flex min-w-0 flex-1 items-center gap-2.5 px-1.5">
+          <span className="side-mark">O</span>
+          <span className="truncate text-[14px] font-semibold tracking-[-0.01em] text-[var(--color-ink)]">OneSovereign</span>
+        </span>
         <button type="button" onClick={onCollapse} aria-label="Hide sidebar" data-tip={`Hide sidebar  ${MOD_KEY}\\`} className="icon-btn side-collapse hidden md:inline-flex">
           <svg viewBox="0 0 16 16" width="16" height="16" fill="none" aria-hidden="true">
             <path d="M8.5 4.5 5 8l3.5 3.5M12.5 4.5 9 8l3.5 3.5" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />

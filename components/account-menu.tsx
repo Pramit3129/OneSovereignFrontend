@@ -9,11 +9,9 @@ import { useToast } from "./toast-provider";
 
 /*
  * The signed-in user and a way out. `avatar` is a round button for the top header (the menu drops
- * from its top right); `row` is a full-width sidebar row (the menu rises from its bottom left);
- * `switcher` is the workspace row at the top of a sidebar, Notion-style (the menu drops from its
- * top left).
+ * from its top right); `row` is a full-width sidebar row (the menu rises from its bottom left).
  */
-export function AccountMenu({ variant = "avatar" }: { variant?: "avatar" | "row" | "switcher" }) {
+export function AccountMenu({ variant = "avatar" }: { variant?: "avatar" | "row" }) {
   const user = useSession();
   const router = useRouter();
   const toast = useToast();
@@ -49,37 +47,12 @@ export function AccountMenu({ variant = "avatar" }: { variant?: "avatar" | "row"
     router.replace("/login");
   }
 
-  const roleLabel = user.role === "broker" ? "Broker" : "Borrower";
-  const side = variant === "row" ? "top" : variant === "switcher" ? "bottom-start" : "bottom";
-  const place = {
-    top: "bottom-[calc(100%+6px)] left-0",
-    bottom: "top-[calc(100%+8px)] right-0",
-    "bottom-start": "top-[calc(100%+4px)] left-0",
-  }[side];
+  const side = variant === "row" ? "top" : "bottom";
+  const place = side === "top" ? "bottom-[calc(100%+6px)] left-0" : "top-[calc(100%+8px)] right-0";
 
   return (
-    <div ref={root} className={"relative " + (variant === "row" ? "w-full" : variant === "switcher" ? "min-w-0 flex-1" : "")}>
-      {variant === "switcher" ? (
-        <button
-          ref={trigger}
-          type="button"
-          onClick={() => setOpen((value) => !value)}
-          aria-haspopup="menu"
-          aria-expanded={open}
-          aria-controls={menuId}
-          aria-label={"OneSovereign, signed in as " + user.name}
-          className="side-switcher group"
-        >
-          <span className="side-mark">O</span>
-          <span className="flex min-w-0 flex-1 flex-col leading-tight">
-            <span className="truncate text-[14px] font-semibold tracking-[-0.01em] text-[var(--color-ink)]">OneSovereign</span>
-            <span className="truncate text-[12px] text-[var(--color-muted)]">{user.name}</span>
-          </span>
-          <svg viewBox="0 0 16 16" width="12" height="12" fill="none" aria-hidden="true" className="side-switcher-chevron">
-            <path d="M4.5 6.5 8 10l3.5-3.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
-        </button>
-      ) : variant === "avatar" ? (
+    <div ref={root} className={"relative " + (variant === "row" ? "w-full" : "")}>
+      {variant === "avatar" ? (
         <button
           ref={trigger}
           type="button"
@@ -103,10 +76,7 @@ export function AccountMenu({ variant = "avatar" }: { variant?: "avatar" | "row"
           className="account-row"
         >
           <span className="avatar h-7 w-7 text-[11px]">{initials(user.name)}</span>
-          <span className="flex min-w-0 flex-1 flex-col text-left leading-tight">
-            <span className="truncate text-[13px] font-medium text-[var(--color-ink)]">{user.name}</span>
-            <span className="truncate text-[11.5px] text-[var(--color-faint)]">{roleLabel}</span>
-          </span>
+          <span className="min-w-0 flex-1 truncate text-left text-[13px] font-medium text-[var(--color-ink)]">{user.name}</span>
           <svg viewBox="0 0 16 16" width="14" height="14" fill="none" aria-hidden="true" className="shrink-0 text-[var(--color-faint)]">
             <path d="M5 6.5 8 3.5l3 3M5 9.5l3 3 3-3" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
@@ -128,13 +98,6 @@ export function AccountMenu({ variant = "avatar" }: { variant?: "avatar" | "row"
             <span className="truncate text-sm font-medium">{user.name}</span>
             <span className="truncate text-xs text-[var(--color-muted)]">{user.email}</span>
           </span>
-        </div>
-        <div className="mx-2.5 mb-2 flex items-center gap-1.5">
-          <span className="chip">
-            <span className="chip-dot" style={{ color: user.role === "broker" ? "#4C7FE0" : "#3BA676" }} />
-            {roleLabel}
-          </span>
-          {user.brokerage && <span className="chip chip-muted truncate">{user.brokerage}</span>}
         </div>
         <div className="my-1 h-px bg-[var(--color-frame)]" />
         <button type="button" role="menuitem" tabIndex={open ? 0 : -1} onClick={handleSignOut} className="menu-item">

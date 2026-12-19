@@ -19,7 +19,7 @@ import {
   uploadCreditScores,
   uploadPnw,
 } from "@/lib/api";
-import { dealLabels, formatCadWhole, formatUtcDate, formatUtcDateLong, sumAmounts } from "@/lib/format";
+import { dealLabels, formatCadWhole, formatUtcDate, formatUtcDateLong, sumAmounts, valuationAmount } from "@/lib/format";
 import type { AnnualIncomeResult, Application, Case, FinancialRecord, Property } from "@/lib/types";
 import closingDoodle from "@/public/illustrations/doodles/closing.svg";
 import emptyDoodle from "@/public/illustrations/doodles/empty-cases.svg";
@@ -28,6 +28,7 @@ import readerDoodle from "@/public/illustrations/doodles/hero-reader.svg";
 import { CaseSidebar, CaseStrip, type OutlineItem } from "./case-outline";
 import { CaseStatus, DocumentsOverview, type KeyFigure, KeyFigures, type OverviewRow } from "./case-overview";
 import { CompletionDateField } from "./completion-date-field";
+import { DeleteCaseButton } from "./delete-case";
 import { type DocState, DocumentBlock } from "./document-block";
 import {
   ApplicantNames,
@@ -361,15 +362,24 @@ export function CaseView() {
     ...values[item.id],
   }));
 
-  const totalAppraised = sumAmounts(properties.map((property) => property.appraisedValue));
+  // "TBC" valuations are left out of the total.
+  const totalValuation = sumAmounts(properties.map((property) => valuationAmount(property.valuation)?.toString()));
+  const valuationsTbc = properties.filter((property) => valuationAmount(property.valuation) === null).length;
 
-  // A refinance has no price or deposit: its property figure is the appraised value.
+  // A refinance has no price or deposit: its property figure is the valuation.
   const propertyFigures: KeyFigure[] = isRefinance
     ? [
         {
-          label: "Appraised value",
-          value: totalAppraised,
-          note: totalAppraised !== null && properties.length > 1 ? `${properties.length} properties` : "From the appraisal",
+          label: "Valuation",
+          value: totalValuation,
+          note:
+            hasProperties && valuationsTbc === properties.length
+              ? "TBC on the appraisal"
+              : valuationsTbc > 0
+                ? `${valuationsTbc} of ${properties.length} TBC`
+                : properties.length > 1
+                  ? `${properties.length} properties`
+                  : "From the appraisal",
         },
       ]
     : [
@@ -424,15 +434,24 @@ export function CaseView() {
               <h1 className="case-title min-w-0 break-words">{caseRow.caseName}</h1>
               <CaseStatus read={documentsDone} total={documentsTotal} busy={anyUploadRunning} />
             </div>
-            <Link
-              href={summaryHref}
-              aria-disabled={!hasApplicants}
-              tabIndex={hasApplicants ? undefined : -1}
-              className={"btn btn-primary group " + (hasApplicants ? "" : "pointer-events-none opacity-35")}
-            >
-              <SummaryIcon />
-              View summary
-            </Link>
+            <div className="flex items-center gap-2">
+              <DeleteCaseButton
+                caseId={caseRow.caseId}
+                caseName={caseRow.caseName}
+                applicantCount={applications.length}
+                propertyCount={properties.length}
+                disabled={anyUploadRunning || deletingApplicants}
+              />
+              <Link
+                href={summaryHref}
+                aria-disabled={!hasApplicants}
+                tabIndex={hasApplicants ? undefined : -1}
+                className={"btn btn-primary group " + (hasApplicants ? "" : "pointer-events-none opacity-35")}
+              >
+                <SummaryIcon />
+                View summary
+              </Link>
+            </div>
           </div>
 
           <dl className="mt-6 grid max-w-2xl grid-cols-[7.25rem_minmax(0,1fr)] gap-y-0.5 text-[15px] sm:grid-cols-[8.5rem_minmax(0,1fr)]">
@@ -629,13 +648,13 @@ export function CaseView() {
               bulk={bulk}
               kind="appraisal"
               title="Appraisal"
-              description="Reads the property addresses and the appraised value. Uploading again replaces the case's properties."
+              description="Reads the property addresses and the valuation. Uploading again replaces the case's properties."
               done={hasProperties}
               lockedHint={step2Hint}
               busy={!!busy.appraisal}
               onUpload={handleAppraisal}
               onInvalid={toast.showError}
-              emptyText="Property addresses and the appraised value appear here after the upload."
+              emptyText="Property addresses and the valuation appear here after the upload."
             >
               {hasProperties && (
                 <ExtractedPanel>

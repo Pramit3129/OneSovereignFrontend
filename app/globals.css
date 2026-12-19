@@ -265,12 +265,6 @@ body {
   color: var(--color-ink-2);
   white-space: nowrap;
 }
-.chip-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 9999px;
-  background: currentColor;
-}
 
 /* Visible keyboard focus everywhere, never on mouse click. */
 :focus-visible {
@@ -1236,6 +1230,99 @@ tr:focus-within .row-action,
   }
 }
 
+/* Confirm dialog (delete case): a white card over a soft dim, rising in like the menus. */
+.confirm-dialog {
+  width: min(26rem, calc(100vw - 2rem));
+  margin: auto;
+  border: 1px solid var(--color-frame);
+  border-radius: 16px;
+  background: #fff;
+  color: var(--color-ink);
+  box-shadow: var(--shadow-float);
+  padding: 0;
+}
+.confirm-dialog::backdrop {
+  background: rgba(15, 15, 15, 0.28);
+}
+.confirm-dialog[open] {
+  animation: confirm-in 260ms var(--ease-spring) both;
+}
+.confirm-dialog[open]::backdrop {
+  animation: confirm-fade 200ms var(--ease-out-soft) both;
+}
+@keyframes confirm-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.97);
+  }
+}
+@keyframes confirm-fade {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .confirm-dialog[open],
+  .confirm-dialog[open]::backdrop {
+    animation: none;
+  }
+}
+
+/* The case header's Delete button: a light pill like the others, red on hover, while the bin's lid
+   tips open on its right hinge and the bin gives a small nudge. */
+.case-delete {
+  color: var(--color-ink-2);
+}
+.case-delete:hover:not(:disabled) {
+  background: #fdf0ee;
+  color: #b3261e;
+  box-shadow: inset 0 0 0 1px rgba(179, 38, 30, 0.22);
+}
+.case-delete:active:not(:disabled) {
+  transform: scale(0.96);
+}
+.trash-icon {
+  overflow: visible;
+}
+.trash-lid,
+.trash-bin {
+  transform-box: fill-box;
+}
+.trash-lid {
+  transform-origin: 100% 100%;
+  transition: transform 340ms var(--ease-spring);
+}
+.trash-bin {
+  transform-origin: 50% 100%;
+}
+.case-delete:hover:not(:disabled) .trash-lid,
+.case-delete:focus-visible .trash-lid {
+  transform: translateY(-1px) rotate(16deg);
+}
+.case-delete:hover:not(:disabled) .trash-bin {
+  animation: trash-nudge 420ms var(--ease-spring);
+}
+@keyframes trash-nudge {
+  30% {
+    transform: rotate(-5deg);
+  }
+  60% {
+    transform: rotate(3deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .trash-lid {
+    transition: none;
+  }
+  .case-delete:hover:not(:disabled) .trash-lid,
+  .case-delete:focus-visible .trash-lid {
+    transform: none;
+  }
+  .case-delete:hover:not(:disabled) .trash-bin {
+    animation: none;
+  }
+}
+
 /* "Download PDF" uses the browser's print dialog (Save as PDF). */
 /* Executive summary: a sheet of paper on a warm desk. Only the sheet prints. */
 .summary-desk {
@@ -1655,9 +1742,6 @@ tr:focus-within .row-action,
 .menu-pop[data-side="top"] {
   transform: translateY(4px) scale(0.96);
   transform-origin: bottom left;
-}
-.menu-pop[data-side="bottom-start"] {
-  transform-origin: top left;
 }
 .menu-pop[data-open="true"] {
   opacity: 1;
@@ -2386,25 +2470,7 @@ tr:focus-within .row-action,
     overflow: visible;
   }
 
-  /* Workspace and account, at the top. */
-  .side-switcher {
-    display: flex;
-    width: 100%;
-    height: 2.75rem;
-    align-items: center;
-    gap: 0.625rem;
-    padding: 0 0.5rem 0 0.375rem;
-    border-radius: 10px;
-    text-align: left;
-    transition: background-color 150ms var(--ease-out-soft);
-  }
-  .side-switcher:hover,
-  .side-switcher[aria-expanded="true"] {
-    background: rgba(0, 0, 0, 0.04);
-  }
-  .side-switcher:active {
-    background: rgba(0, 0, 0, 0.07);
-  }
+  /* The brand mark, at the top. */
   .side-mark {
     display: inline-flex;
     height: 1.75rem;
@@ -2417,26 +2483,6 @@ tr:focus-within .row-action,
     color: #fff;
     font-size: 13px;
     font-weight: 600;
-    transition: transform 300ms var(--ease-spring);
-  }
-  .side-switcher:hover .side-mark {
-    transform: rotate(-6deg);
-  }
-  .side-switcher:active .side-mark {
-    transform: rotate(-6deg) scale(0.9);
-  }
-  .side-switcher-chevron {
-    flex-shrink: 0;
-    color: var(--color-faint);
-    transition:
-      transform 260ms var(--ease-spring),
-      color 150ms var(--ease-out-soft);
-  }
-  .side-switcher:hover .side-switcher-chevron {
-    color: var(--color-muted);
-  }
-  .side-switcher[aria-expanded="true"] .side-switcher-chevron {
-    transform: rotate(180deg);
   }
 
   /* Hide / show the rail: the hide button surfaces with the sidebar, as in Notion. */
@@ -2779,9 +2825,7 @@ tr:focus-within .row-action,
     .side-pill,
     .side-item,
     .side-art,
-    .side-new svg,
-    .side-mark,
-    .side-switcher-chevron {
+    .side-new svg {
       transition: none;
     }
     .rail-open {
@@ -2801,9 +2845,6 @@ tr:focus-within .row-action,
 .side .side-row:focus-visible,
 .side .side-delete:focus-visible {
   border-radius: 8px;
-}
-.side .side-switcher:focus-visible {
-  border-radius: 10px;
 }
 
 /* ---------- Sign in / register: the card and its scene (components/auth) ---------- */
