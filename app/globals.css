@@ -1405,3 +1405,1602 @@ tr:focus-within .row-action,
   background: var(--color-warm-2);
   color: var(--color-muted);
 }
+
+/* ---------- Dashboard ---------- */
+/*
+ * The broker's dashboard keeps notion.com's two tiers: one headline per page, then 13-15px text.
+ * The headline sits a step below the marketing size, since this is a tool used every day.
+ */
+.page-title {
+  font-weight: 500;
+  font-size: clamp(1.875rem, 3.2vw, 2.5rem);
+  line-height: 1.05;
+  letter-spacing: -0.03em;
+  text-wrap: balance;
+}
+
+/* Stat tiles rise in one after another. Backwards fill only, so the hover lift still applies after. */
+.stat-card {
+  animation: rise-in 460ms var(--ease-spring) backwards;
+  animation-delay: calc(var(--i, 0) * 50ms);
+}
+
+/* The segmented control's thumb: lifted by the panel shadow, sliding between segments. */
+.segmented-thumb {
+  box-shadow:
+    0 0.7px 1.462px rgba(0, 0, 0, 0.04),
+    0 3px 9px rgba(0, 0, 0, 0.06),
+    inset 0 0 0 1px rgba(0, 0, 0, 0.04);
+  transition:
+    transform 320ms var(--ease-spring),
+    width 320ms var(--ease-spring);
+}
+.segmented button:active {
+  transform: scale(0.97);
+}
+
+/* Table rows, as in a Notion database: hairlines between rows, a warm wash on hover. */
+.data-head {
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--color-muted);
+  background: var(--color-warm-2);
+  border-bottom: 1px solid var(--color-frame);
+}
+.data-row {
+  position: relative;
+  border-top: 1px solid var(--color-frame);
+  transition: background-color 150ms var(--ease-out-soft);
+}
+.data-row:first-child {
+  border-top: 0;
+}
+.data-row:hover {
+  background: var(--color-warm-2);
+}
+.data-row:active {
+  background: var(--color-warm);
+}
+.data-row .row-arrow {
+  opacity: 0;
+  transform: translateX(-4px);
+  transition:
+    opacity 150ms var(--ease-out-soft),
+    transform 200ms var(--ease-spring);
+}
+.data-row:hover .row-arrow,
+.data-row:focus-visible .row-arrow {
+  opacity: 1;
+  transform: none;
+}
+.data-row:focus-visible {
+  outline-offset: -2px;
+  border-radius: 0;
+}
+
+/* The welcome banner on the overview: a warm stage holding the reading doodle. */
+.welcome-stage {
+  position: relative;
+  overflow: hidden;
+  border-radius: 20px;
+  background: var(--color-warm);
+  isolation: isolate;
+}
+
+/* A small dot that marks a status, never a whole chip of colour. */
+.status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  flex-shrink: 0;
+}
+/* Rows wrapped in list items still get their hairline between them. */
+li + li > .data-row:first-child {
+  border-top: 1px solid var(--color-frame);
+}
+
+/* ---------- Dashboard micro-interactions ---------- */
+
+/* Gliding hover: one warm pill behind a list's rows that slides to the hovered row. */
+.glide {
+  position: absolute;
+  top: 0;
+  left: 6px;
+  right: 6px;
+  height: 0;
+  border-radius: 10px;
+  background: var(--color-warm);
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    transform 420ms var(--ease-spring),
+    height 420ms var(--ease-spring),
+    opacity 180ms var(--ease-out-soft),
+    background-color 120ms var(--ease-out-soft);
+}
+.glide[data-on="true"] {
+  opacity: 1;
+}
+.glide[data-press="true"] {
+  background: #efeeec;
+}
+.glide-list[data-variant="table"] .glide {
+  left: 0;
+  right: 0;
+  border-radius: 0;
+  background: var(--color-warm-2);
+}
+.glide-list[data-variant="table"] .glide[data-press="true"] {
+  background: var(--color-warm);
+}
+.glide-list .data-row:hover,
+.glide-list .data-row:active {
+  background: transparent;
+}
+/* Inset lists sit on air, not hairlines (the pill already marks the row). */
+.glide-list[data-variant="inset"] .data-row,
+.glide-list[data-variant="inset"] li + li > .data-row:first-child {
+  border-top: 0;
+}
+.glide-list[data-variant="inset"] .data-row:focus-visible {
+  border-radius: 10px;
+}
+
+/* The stat sheet: four figures on one sheet, split by hairlines. */
+.stat-cell {
+  position: relative;
+  isolation: isolate;
+  display: block;
+  min-height: 11.75rem;
+  padding: 1.25rem;
+  overflow: hidden;
+  animation: rise-in 460ms var(--ease-spring) backwards;
+  animation-delay: calc(var(--i, 0) * 60ms);
+}
+.stat-sheet .stat-cell + .stat-cell {
+  box-shadow: inset 1px 0 0 var(--color-frame);
+}
+@media (max-width: 1023px) {
+  .stat-sheet .stat-cell:nth-child(3) {
+    box-shadow: none;
+  }
+  .stat-sheet .stat-cell:nth-child(n + 3) {
+    border-top: 1px solid var(--color-frame);
+  }
+}
+.stat-inner {
+  transition: transform 150ms var(--ease-out-soft);
+}
+.stat-cell:active .stat-inner {
+  transform: scale(0.985);
+  transition-duration: 80ms;
+}
+.stat-arrow {
+  display: inline-block;
+  opacity: 0;
+  transform: translateX(-4px);
+  transition:
+    opacity 150ms var(--ease-out-soft),
+    transform 250ms var(--ease-spring);
+}
+.stat-cell:hover .stat-arrow,
+.stat-cell:focus-visible .stat-arrow {
+  opacity: 1;
+  transform: none;
+}
+.stat-art {
+  transition: transform 500ms var(--ease-spring);
+}
+.stat-cell:hover .stat-art {
+  transform: rotate(-8deg) scale(1.08);
+}
+.stat-cell:focus-visible {
+  outline-offset: -2px;
+  border-radius: 0;
+}
+
+/* A warm light under the pointer (positions written by useSpotlight). */
+.spotlight::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: radial-gradient(260px circle at var(--mx, 50%) var(--my, 50%), #f4f2ef, rgba(244, 242, 239, 0) 70%);
+  opacity: 0;
+  transition: opacity 250ms var(--ease-out-soft);
+}
+.spotlight:hover::before {
+  opacity: 1;
+}
+
+.status-square {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  animation: pop-in 360ms var(--ease-spring) backwards;
+  transition: transform 200ms var(--ease-spring);
+}
+.status-square:hover {
+  transform: scale(1.35);
+}
+
+.meter-fill {
+  transform-origin: left center;
+  animation: meter-grow 900ms 250ms var(--ease-spring) backwards;
+}
+@keyframes meter-grow {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+/* Waiting borrowers: overlapping faces that fan out when the tile is hovered. */
+.face {
+  display: flex;
+  width: 22px;
+  height: 22px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  box-shadow: 0 0 0 2px #fff;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  transition: margin 320ms var(--ease-spring);
+}
+.face + .face {
+  margin-left: -7px;
+}
+.stat-cell:hover .face + .face {
+  margin-left: 3px;
+}
+
+/* Folding the welcome banner: rows animate 1fr -> 0fr, so the page below closes up smoothly. */
+.fold-y {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition:
+    grid-template-rows 460ms var(--ease-spring),
+    opacity 260ms var(--ease-out-soft),
+    transform 460ms var(--ease-spring);
+}
+.fold-y > * {
+  overflow: hidden;
+}
+.fold-y[data-open="false"] {
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transform: scale(0.985);
+  pointer-events: none;
+}
+
+.welcome-close {
+  transition:
+    background-color 150ms var(--ease-out-soft),
+    color 150ms var(--ease-out-soft),
+    box-shadow 200ms var(--ease-in-soft),
+    transform 150ms var(--ease-out-soft);
+}
+.welcome-close:hover {
+  background: #fff;
+  color: var(--color-ink);
+  box-shadow: var(--shadow-panel);
+}
+.welcome-close:active {
+  transform: scale(0.9);
+}
+
+/* The six uploads, numbered in the order a case asks for them. */
+.doc-pill {
+  display: inline-flex;
+  height: 2rem;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0 0.75rem 0 0.25rem;
+  border-radius: 9999px;
+  background: #fff;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--color-ink-2);
+  box-shadow: var(--shadow-panel);
+  animation: rise-in 420ms var(--ease-spring) backwards;
+  animation-delay: calc(180ms + var(--i, 0) * 45ms);
+  transition:
+    transform 260ms var(--ease-spring),
+    box-shadow 200ms var(--ease-in-soft);
+}
+.doc-pill:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-lift), 0 10px 20px -12px rgba(31, 30, 29, 0.25);
+}
+.doc-pill-step {
+  display: flex;
+  width: 1.5rem;
+  height: 1.5rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  background: var(--color-warm);
+  font-size: 0.6875rem;
+  color: var(--color-muted);
+}
+
+/* A sparkle that glints now and then: brief, small, and gone for reduced motion. */
+.twinkle {
+  animation: twinkle 6s var(--ease-out-soft) infinite;
+}
+@keyframes twinkle {
+  0%,
+  84%,
+  100% {
+    transform: scale(1) rotate(0deg);
+    opacity: 0.9;
+  }
+  90% {
+    transform: scale(1.35) rotate(45deg);
+    opacity: 1;
+  }
+}
+
+/* A tear-off calendar page for each completion date. */
+.cal-tile {
+  display: flex;
+  width: 2.5rem;
+  flex-shrink: 0;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 9px;
+  border: 1px solid var(--color-frame);
+  background: #fff;
+  box-shadow: var(--shadow-panel);
+  text-align: center;
+  transition: transform 420ms var(--ease-spring);
+}
+.group:hover .cal-tile {
+  transform: rotate(-6deg) translateY(-1px);
+}
+.cal-month {
+  height: 14px;
+  background: var(--color-art-red);
+  color: #fff;
+  font-size: 9px;
+  font-weight: 600;
+  line-height: 14px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.cal-day {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 24px;
+}
+
+/* Panels firm up a touch under the pointer; their icon tile tilts. */
+.panel {
+  transition: border-color 200ms var(--ease-out-soft);
+}
+.panel:hover {
+  border-color: #e3e1de;
+}
+.panel-icon {
+  transition: transform 500ms var(--ease-spring);
+}
+.panel:hover .panel-icon {
+  transform: rotate(-6deg);
+}
+/* On the warm hover pill, the case's initial tile turns white so it stays a tile. */
+.case-avatar {
+  transition:
+    background-color 200ms var(--ease-out-soft),
+    box-shadow 200ms var(--ease-in-soft),
+    transform 500ms var(--ease-spring);
+}
+.data-row:hover .case-avatar,
+.data-row:focus-visible .case-avatar {
+  background: #fff;
+  box-shadow: var(--shadow-panel);
+}
+
+/* ---------- At a glance: the case shelf ---------- */
+/*
+ * Each case is a small sheet of paper. Tilt, lift and entry use the separate rotate / translate /
+ * scale properties, so the hover never fights the entry animation (which uses transform).
+ */
+.shelf-slot {
+  position: relative;
+  transition: translate 320ms var(--ease-spring);
+}
+.shelf-slot + .shelf-slot {
+  margin-left: -4px;
+}
+/* The sheets after the one you point at step aside to make room. */
+.shelf-slot:hover ~ .shelf-slot,
+.shelf-slot:focus-within ~ .shelf-slot {
+  translate: 7px 0;
+}
+.shelf-slot:hover,
+.shelf-slot:focus-within {
+  z-index: 5;
+}
+.sheet {
+  position: relative;
+  display: block;
+  border-radius: 4px;
+  rotate: var(--tilt, 0deg);
+  filter: drop-shadow(0 1px 1px rgba(31, 30, 29, 0.06)) drop-shadow(0 3px 6px rgba(31, 30, 29, 0.05));
+  animation: sheet-in 520ms var(--ease-spring) backwards;
+  animation-delay: calc(120ms + var(--i, 0) * 40ms);
+  transition:
+    rotate 320ms var(--ease-spring),
+    translate 320ms var(--ease-spring),
+    scale 320ms var(--ease-spring),
+    filter 250ms var(--ease-out-soft);
+}
+@keyframes sheet-in {
+  from {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+}
+/* Old cases: lighter ink, but still opaque paper, so overlapping sheets cover each other. */
+.sheet {
+  --sheet-ink: #1f1e1d;
+}
+.sheet[data-status="OLD"] {
+  --sheet-ink: #a8a59f;
+}
+.sheet[data-status="OLD"]:hover,
+.sheet[data-status="OLD"]:focus-visible {
+  --sheet-ink: #1f1e1d;
+}
+.sheet:hover,
+.sheet:focus-visible {
+  rotate: 0deg;
+  translate: 0 -8px;
+  scale: 1.08;
+  filter: drop-shadow(0 2px 2px rgba(31, 30, 29, 0.06)) drop-shadow(0 10px 14px rgba(31, 30, 29, 0.14));
+}
+.sheet:active {
+  scale: 1.02;
+  transition-duration: 80ms;
+}
+.sheet:focus-visible {
+  outline-offset: 3px;
+}
+
+/* A sheet being read: a green line passes down the page, like the scanner in the hero. */
+.sheet-scan {
+  position: absolute;
+  left: 5px;
+  right: 6px;
+  top: 15px;
+  height: 1.5px;
+  border-radius: 9999px;
+  background: var(--color-art-green);
+  box-shadow: 0 0 6px 1px rgba(47, 158, 110, 0.45);
+  animation: sheet-scan 2.6s var(--ease-out-soft) infinite;
+}
+@keyframes sheet-scan {
+  0% {
+    transform: translateY(0);
+    opacity: 0;
+  }
+  15%,
+  80% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(24px);
+    opacity: 0;
+  }
+}
+
+/* The case name, above the lifted sheet. */
+.sheet-tip {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  translate: -50% 4px;
+  scale: 0.96;
+  transform-origin: bottom center;
+  padding: 0.25rem 0.5rem;
+  border-radius: 6px;
+  background: #000;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    opacity 150ms var(--ease-out-soft),
+    translate 250ms var(--ease-spring),
+    scale 250ms var(--ease-spring);
+}
+.sheet:hover .sheet-tip,
+.sheet:focus-visible .sheet-tip {
+  opacity: 1;
+  translate: -50% 0;
+  scale: 1;
+}
+
+/* Figures under the bar: on the sheet itself, no box; the label arrow slides in on hover. */
+.figure {
+  display: block;
+  min-width: 0;
+  border-radius: 10px;
+  transition: transform 150ms var(--ease-out-soft);
+}
+.figure:active {
+  transform: scale(0.98);
+  transition-duration: 80ms;
+}
+.figure:focus-visible {
+  outline-offset: 6px;
+}
+.figure-arrow {
+  display: inline-block;
+  opacity: 0;
+  transform: translateX(-4px);
+  transition:
+    opacity 150ms var(--ease-out-soft),
+    transform 250ms var(--ease-spring);
+}
+.figure:hover .figure-arrow,
+.figure:focus-visible .figure-arrow {
+  opacity: 1;
+  transform: none;
+}
+
+.section-link {
+  transition: color 150ms var(--ease-out-soft);
+}
+.section-link:hover {
+  color: var(--color-ink);
+}
+
+/* The warm aside: rows on warm get a white pill (lighter material marks what you can press). */
+.aside-sheet .glide {
+  background: #fff;
+  box-shadow: var(--shadow-panel);
+}
+.aside-sheet .glide[data-press="true"] {
+  background: #fbfaf9;
+}
+.aside-sheet .cal-tile {
+  box-shadow: var(--shadow-panel);
+}
+
+/* A figure with nowhere to go: no press feedback, no hover colour. */
+.figure.is-static:active {
+  transform: none;
+}
+.figure.is-static > span:first-child {
+  color: var(--color-muted) !important;
+}
+
+/* On/off filter beside the segmented control, matching its height and warm track. */
+.filter-toggle {
+  display: inline-flex;
+  height: 2.375rem;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0 0.875rem;
+  border-radius: 10px;
+  background: var(--color-warm);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--color-muted);
+  transition:
+    background-color 150ms var(--ease-out-soft),
+    color 150ms var(--ease-out-soft),
+    box-shadow 200ms var(--ease-in-soft),
+    transform 150ms var(--ease-out-soft);
+}
+.filter-toggle:hover {
+  color: var(--color-ink-2);
+}
+.filter-toggle:active {
+  transform: scale(0.97);
+}
+.filter-toggle.is-on {
+  background: #fff;
+  color: var(--color-ink);
+  box-shadow: inset 0 0 0 1px var(--color-line), var(--shadow-panel);
+}
+
+/* ── Cases: a Notion database view ─────────────────────────────────────────────────────────── */
+/* View tabs: plain text, one ink underline that slides to the chosen view. */
+.view-tab {
+  margin-bottom: -1px;
+}
+.view-tab:active {
+  transform: scale(0.97);
+}
+.view-tabs-bar {
+  transition:
+    transform 320ms var(--ease-spring),
+    width 320ms var(--ease-spring);
+}
+/* Search: a warm well that turns white when you type in it. Its own padding, so the icon never
+   sits on the placeholder. */
+.search-input {
+  width: 100%;
+  height: 2.375rem;
+  border-radius: 10px;
+  background: var(--color-warm);
+  padding: 0 0.75rem 0 2.125rem;
+  font-size: 0.8125rem;
+  color: var(--color-ink);
+  outline: none;
+  transition:
+    background-color 150ms var(--ease-out-soft),
+    box-shadow 200ms var(--ease-out-soft);
+}
+.search-input::placeholder {
+  color: var(--color-faint);
+}
+.search-input:hover {
+  background: #efeeec;
+}
+.search-input:focus {
+  background: #fff;
+  box-shadow: inset 0 0 0 1px var(--color-line), 0 0 0 4px rgba(0, 0, 0, 0.05);
+}
+.search-input::-webkit-search-cancel-button {
+  cursor: pointer;
+}
+/* Column names: small grey glyph + label, no fill, one hairline below. */
+.db-head {
+  padding-top: 0.625rem;
+  padding-bottom: 0.625rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--color-muted);
+  border-bottom: 1px solid var(--color-frame);
+}
+.db-head > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.db-head svg {
+  color: var(--color-faint);
+}
+/* Rows sit on the page, not in a box; the hover wash is a soft rounded sheet. */
+.db-body {
+  margin: 0 -0.25rem;
+}
+.db-body .data-row {
+  margin: 0 0.25rem;
+}
+.glide-list.db-body .glide {
+  border-radius: 10px;
+}
+/* Deal properties as quiet tags. */
+.tag {
+  display: inline-flex;
+  height: 1.375rem;
+  align-items: center;
+  padding: 0 0.45rem;
+  border-radius: 6px;
+  background: var(--color-warm);
+  font-size: 0.75rem;
+  color: var(--color-ink-2);
+  white-space: nowrap;
+  transition: background-color 150ms var(--ease-out-soft);
+}
+.data-row:hover .tag {
+  background: #fff;
+}
+/* Status, as a Notion status property: a dot and a word. */
+.status-pill {
+  display: inline-flex;
+  height: 1.5rem;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0 0.55rem 0 0.45rem;
+  border-radius: 9999px;
+  background: var(--color-warm);
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--color-ink-2);
+  white-space: nowrap;
+}
+.status-pill-dot {
+  width: 0.4375rem;
+  height: 0.4375rem;
+  border-radius: 9999px;
+  background: #b4b1ab;
+}
+.status-pill[data-status="NEW"] {
+  background: var(--color-ink);
+  color: #fff;
+}
+.status-pill[data-status="NEW"] .status-pill-dot {
+  background: #fff;
+}
+.status-pill[data-status="PROCESSING"] {
+  background: #e8f4ee;
+  color: #1e6b48;
+}
+.status-pill[data-status="PROCESSING"] .status-pill-dot {
+  background: #2f9e6a;
+  animation: pill-breathe 1.8s ease-in-out infinite;
+}
+.status-pill[data-status="OLD"] {
+  color: var(--color-muted);
+}
+@keyframes pill-breathe {
+  50% {
+    box-shadow: 0 0 0 3px rgba(47, 158, 106, 0.18);
+  }
+}
+/* Footer: Notion's quiet "+ New" row and the count. */
+.db-foot {
+  border-top: 1px solid var(--color-frame);
+  padding: 0.5rem 0.75rem 0;
+}
+.db-new {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin-left: -0.5rem;
+  height: 2rem;
+  padding: 0 0.5rem;
+  border-radius: 8px;
+  font-size: 0.8125rem;
+  color: var(--color-faint);
+  transition:
+    background-color 150ms var(--ease-out-soft),
+    color 150ms var(--ease-out-soft),
+    transform 150ms var(--ease-out-soft);
+}
+.db-new:hover {
+  background: var(--color-warm-2);
+  color: var(--color-ink-2);
+}
+.db-new:active {
+  transform: scale(0.97);
+}
+@media (prefers-reduced-motion: reduce) {
+  .status-pill[data-status="PROCESSING"] .status-pill-dot {
+    animation: none;
+  }
+  .view-tabs-bar {
+    transition: none;
+  }
+}
+
+/* ── Requests: same database view; decisions as status pills ───────────────────────────────── */
+.status-pill[data-status="PENDING"] {
+  background: var(--color-ink);
+  color: #fff;
+}
+.status-pill[data-status="PENDING"] .status-pill-dot {
+  background: #fff;
+}
+.status-pill[data-status="APPROVED"] {
+  background: #e8f4ee;
+  color: #1e6b48;
+}
+.status-pill[data-status="APPROVED"] .status-pill-dot {
+  background: #2f9e6a;
+}
+.status-pill[data-status="REJECTED"] {
+  color: var(--color-muted);
+}
+
+/* A plain text action, as in a document: muted, ink on hover, an underline that draws in. */
+.quiet-link {
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--color-ink-2);
+  text-decoration: underline;
+  text-decoration-color: rgba(0, 0, 0, 0.2);
+  text-underline-offset: 3px;
+  transition: text-decoration-color 150ms var(--ease-out-soft);
+}
+.quiet-link:hover {
+  text-decoration-color: currentColor;
+}
+.quiet-link:active {
+  opacity: 0.7;
+}
+
+/* ── Request: one verdict tile in a bright solid colour; everything else a quiet white sheet ── */
+/* The chatbot's verdict sets the page's single colour (Notion keeps colour in its art tiles, the
+   chrome grey). Blue for a good fit, violet for a possible one, orange when it falls short, coral
+   when it is not a fit. Light colours carry ink; the deeper ones carry white. */
+.request-page {
+  --tone: #2563ff;
+  --on-tone: #fff;
+  --tone-soft: #edf2ff;
+  --tile: var(--color-warm);
+  --on-tile: var(--color-ink);
+  --on-tile-soft: rgba(0, 0, 0, 0.6);
+}
+.request-page[data-tone="good"] {
+  --tone: #2563ff;
+  --tone-soft: #edf2ff;
+  --tile: #2563ff;
+  --on-tile: #fff;
+  --on-tile-soft: rgba(255, 255, 255, 0.9);
+}
+.request-page[data-tone="maybe"] {
+  --tone: #6e4bff;
+  --tone-soft: #f1edff;
+  --tile: #6e4bff;
+  --on-tile: #fff;
+  --on-tile-soft: rgba(255, 255, 255, 0.9);
+}
+.request-page[data-tone="short"] {
+  --tone: #ff8a1f;
+  --on-tone: #111;
+  --tone-soft: #fff3e6;
+  --tile: #ff8a1f;
+  --on-tile: #111;
+  --on-tile-soft: rgba(0, 0, 0, 0.7);
+}
+.request-page[data-tone="no"] {
+  --tone: #ff5c4d;
+  --on-tone: #111;
+  --tone-soft: #ffefed;
+  --tile: #ff5c4d;
+  --on-tile: #111;
+  --on-tile-soft: rgba(0, 0, 0, 0.7);
+}
+
+.back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin-left: -0.5rem;
+  height: 1.875rem;
+  padding: 0 0.6rem 0 0.45rem;
+  border-radius: 8px;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--color-muted);
+  transition:
+    background-color 150ms var(--ease-out-soft),
+    color 150ms var(--ease-out-soft),
+    transform 150ms var(--ease-out-soft);
+}
+.back-link:hover {
+  background: var(--color-warm-2);
+  color: var(--color-ink);
+}
+.back-link:active {
+  transform: scale(0.97);
+}
+.back-link svg {
+  transition: translate 200ms var(--ease-spring);
+}
+.back-link:hover svg {
+  translate: -2px 0;
+}
+
+/* Small grey section labels, the page's quiet second voice. */
+.request-label {
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--color-muted);
+}
+
+/* The borrower as a contact monogram: initials on a soft grey disc, lit from above, as Apple's
+   Contacts draws someone without a photo. Rounded type, a hair of tracking. */
+.monogram {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  background: linear-gradient(180deg, #a9aeb9 0%, #858a95 100%);
+  color: #fff;
+  font-family: ui-rounded, "SF Pro Rounded", var(--font-geist-sans), system-ui, sans-serif;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    inset 0 0 0 0.5px rgba(0, 0, 0, 0.08);
+  user-select: none;
+}
+.monogram-lg {
+  width: 3.5rem;
+  height: 3.5rem;
+  font-size: 1.3125rem;
+}
+@media (min-width: 640px) {
+  .monogram-lg {
+    width: 4rem;
+    height: 4rem;
+    font-size: 1.5rem;
+  }
+}
+.monogram-sm {
+  width: 1.75rem;
+  height: 1.75rem;
+  font-size: 0.6875rem;
+}
+.request-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.125rem 0.5rem;
+  margin-top: 0.5rem;
+  font-size: 0.9375rem;
+  color: var(--color-muted);
+}
+.request-meta > * + *::before {
+  content: "·";
+  margin-right: 0.5rem;
+  color: var(--color-faint);
+}
+
+/* The chatbot's suggestion as a pop-up: a small card in the verdict colour, lifted on a shadow of
+   the same colour, with a tail pointing down at the decision it feeds. It grows out of that tail. */
+.suggest-pop {
+  position: relative;
+  border-radius: 20px;
+  background: var(--tile);
+  color: var(--on-tile);
+  padding: 1rem 1rem 1.125rem 1.125rem;
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.06),
+    0 14px 32px -12px color-mix(in srgb, var(--tile) 70%, #000 10%);
+  transform-origin: 50% 100%;
+  animation: suggest-in 560ms var(--ease-spring) 250ms backwards;
+}
+.suggest-pop[data-tail]::after {
+  content: "";
+  position: absolute;
+  bottom: -6px;
+  left: 50%;
+  width: 14px;
+  height: 14px;
+  margin-left: -7px;
+  border-radius: 0 0 4px 0;
+  background: var(--tile);
+  transform: rotate(45deg);
+}
+@keyframes suggest-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.94);
+  }
+}
+.suggest-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--on-tile-soft);
+}
+.suggest-close {
+  display: inline-flex;
+  width: 1.625rem;
+  height: 1.625rem;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  background: color-mix(in srgb, var(--on-tile) 14%, transparent);
+  color: var(--on-tile);
+  transition:
+    background-color 150ms var(--ease-out-soft),
+    transform 150ms var(--ease-out-soft);
+}
+.suggest-close:hover {
+  background: color-mix(in srgb, var(--on-tile) 24%, transparent);
+}
+.suggest-close:active {
+  transform: scale(0.9);
+}
+.suggest-title {
+  font-size: 1.1875rem;
+  font-weight: 500;
+  line-height: 1.5rem;
+  letter-spacing: -0.02em;
+}
+.suggest-chip {
+  display: inline-flex;
+  height: 1.375rem;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0 0.55rem 0 0.45rem;
+  border-radius: 9999px;
+  background: var(--on-tile);
+  color: var(--tile);
+  font-size: 0.6875rem;
+  font-weight: 600;
+}
+.request-page[data-tone="short"] .suggest-chip,
+.request-page[data-tone="no"] .suggest-chip {
+  color: #fff;
+}
+.suggest-reason {
+  margin-top: 0.5rem;
+  font-size: 0.875rem;
+  line-height: 1.3rem;
+  text-wrap: pretty;
+}
+.suggest-foot {
+  margin-top: 0.75rem;
+  font-size: 0.6875rem;
+  line-height: 1rem;
+  color: var(--on-tile-soft);
+}
+/* Dismissed: a pill in the same colour that opens the card again. */
+.suggest-pill {
+  display: inline-flex;
+  height: 2.25rem;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0 0.5rem 0 0.8rem;
+  border-radius: 9999px;
+  background: var(--tile);
+  color: var(--on-tile);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  box-shadow: 0 6px 16px -8px color-mix(in srgb, var(--tile) 70%, #000 10%);
+  animation: suggest-in 360ms var(--ease-spring) backwards;
+  transition: transform 150ms var(--ease-out-soft);
+}
+.suggest-pill:active {
+  transform: scale(0.97);
+}
+.suggest-pill-word {
+  display: inline-flex;
+  height: 1.375rem;
+  align-items: center;
+  padding: 0 0.5rem;
+  border-radius: 9999px;
+  background: var(--on-tile);
+  color: var(--tile);
+  font-size: 0.6875rem;
+  font-weight: 600;
+}
+.request-page[data-tone="short"] .suggest-pill-word,
+.request-page[data-tone="no"] .suggest-pill-word {
+  color: #fff;
+}
+
+/* How the value is covered: a white card under the tile, the bar and ring in the page colour. */
+.cover-card {
+  border-radius: 22px;
+  background: #fff;
+  padding: 1.5rem;
+  box-shadow: inset 0 0 0 1px var(--color-frame);
+  animation-delay: 60ms;
+}
+@media (min-width: 640px) {
+  .cover-card {
+    padding: 1.75rem 2rem;
+  }
+}
+.cover-bar {
+  display: flex;
+  gap: 3px;
+  height: 0.75rem;
+  margin-top: 1.5rem;
+  animation: cover-reveal 900ms var(--ease-out-soft) 200ms backwards;
+}
+@keyframes cover-reveal {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+.cover-seg {
+  min-width: 6px;
+  flex-basis: 0;
+  border-radius: 3px;
+  cursor: default;
+  transition:
+    opacity 200ms var(--ease-out-soft),
+    transform 300ms var(--ease-spring);
+}
+.cover-seg:first-child {
+  border-radius: 9999px 3px 3px 9999px;
+}
+.cover-seg:last-child {
+  border-radius: 3px 9999px 9999px 3px;
+}
+.cover-seg:only-child {
+  border-radius: 9999px;
+}
+.cover-seg[data-kind="own"],
+.cover-swatch[data-kind="own"] {
+  background: var(--tone);
+}
+.cover-seg[data-kind="extra"],
+.cover-swatch[data-kind="extra"] {
+  background: color-mix(in srgb, var(--tone) 45%, #fff);
+}
+.cover-seg[data-kind="loan"],
+.cover-swatch[data-kind="loan"] {
+  background:
+    repeating-linear-gradient(135deg, rgba(0, 0, 0, 0.14) 0 1.5px, transparent 1.5px 5px),
+    var(--color-warm);
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.07);
+}
+.cover-seg[data-on] {
+  transform: scaleY(1.45);
+}
+.cover-card[data-focus] .cover-seg:not([data-on]),
+.cover-card[data-focus] .cover-key:not([data-on]) {
+  opacity: 0.35;
+}
+.cover-keys {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(7.25rem, 1fr));
+  gap: 1rem 1.5rem;
+  margin-top: 1.25rem;
+}
+.cover-key {
+  cursor: default;
+  transition: opacity 200ms var(--ease-out-soft);
+}
+.cover-swatch {
+  display: inline-block;
+  width: 0.625rem;
+  height: 0.625rem;
+  border-radius: 3px;
+}
+.ring-track,
+.ring-fill {
+  fill: none;
+  stroke-width: 6;
+}
+.ring-track {
+  stroke: var(--color-frame);
+}
+.ring-fill {
+  stroke: var(--tone);
+  stroke-linecap: round;
+  animation: ring-fill 1100ms var(--ease-spring) 250ms backwards;
+}
+@keyframes ring-fill {
+  from {
+    stroke-dashoffset: var(--ring-length);
+  }
+}
+
+/* Their words, as the chat showed them: grouped bubbles, the avatar at the foot of the group. */
+.words-thread {
+  display: grid;
+  grid-template-columns: 1.75rem minmax(0, 1fr);
+  column-gap: 0.625rem;
+}
+.words-bubbles {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+}
+.words-bubble {
+  max-width: 32rem;
+  border-radius: 20px;
+  background: #f1f0ee;
+  padding: 0.625rem 1rem;
+  font-size: 0.9375rem;
+  line-height: 1.4rem;
+  color: var(--color-ink);
+  transform-origin: bottom left;
+  animation: bubble-in 420ms var(--ease-spring) backwards;
+  animation-delay: calc(250ms + var(--i, 0) * 110ms);
+}
+.words-bubble:not(:last-child) {
+  border-bottom-left-radius: 6px;
+}
+.words-bubble:not(:first-child) {
+  border-top-left-radius: 6px;
+}
+@keyframes bubble-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.96);
+  }
+}
+.words-meta {
+  grid-column: 2;
+  margin-top: 0.5rem;
+  padding-left: 0.375rem;
+  font-size: 0.75rem;
+  color: var(--color-faint);
+}
+
+/* The answers, which the broker checks one by one: a card per section, a cell per answer. The label
+   is small and grey; the value is large and dark, because the value is what gets reviewed. Cells
+   share hairlines, like a spreadsheet's, and light up under the pointer. */
+.fields-card {
+  overflow: hidden;
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: inset 0 0 0 1px var(--color-frame);
+}
+.fields-head {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  padding: 0.75rem 1.25rem;
+  border-bottom: 1px solid var(--color-frame);
+  background: var(--color-warm-2);
+}
+.fields-icon {
+  display: inline-flex;
+  width: 1.625rem;
+  height: 1.625rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: 7px;
+  background: #fff;
+  color: var(--color-ink-2);
+  box-shadow: inset 0 0 0 1px var(--color-frame);
+}
+.fields-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
+  grid-auto-flow: row dense;
+  margin: 0 -1px -1px 0;
+}
+@media (min-width: 640px) {
+  .fields-grid {
+    grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+  }
+}
+.field {
+  position: relative;
+  min-width: 0;
+  padding: 0.875rem 1rem 1rem;
+  border-right: 1px solid var(--color-frame);
+  border-bottom: 1px solid var(--color-frame);
+  transition: background-color 150ms var(--ease-out-soft);
+}
+@media (min-width: 640px) {
+  .field {
+    padding: 0.9375rem 1.25rem 1.0625rem;
+  }
+}
+.field.is-wide {
+  grid-column: span 2;
+}
+.field:hover {
+  background: var(--color-warm-2);
+}
+.field dt {
+  padding-right: 1.5rem;
+  font-size: 0.75rem;
+  line-height: 1rem;
+  color: var(--color-muted);
+}
+.field dd {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  margin-top: 0.375rem;
+  font-size: 1rem;
+  font-weight: 500;
+  line-height: 1.5rem;
+  letter-spacing: -0.01em;
+  color: var(--color-ink);
+  overflow-wrap: anywhere;
+}
+@media (min-width: 640px) {
+  .field dd {
+    font-size: 1.0625rem;
+  }
+}
+.field-link {
+  text-decoration: underline;
+  text-decoration-color: rgba(0, 0, 0, 0.18);
+  text-underline-offset: 4px;
+  transition: text-decoration-color 150ms var(--ease-out-soft);
+}
+.field-link:hover {
+  text-decoration-color: currentColor;
+}
+.yes-no {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.yes-no-mark {
+  display: inline-flex;
+  width: 1.125rem;
+  height: 1.125rem;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  box-shadow: inset 0 0 0 1.5px rgba(0, 0, 0, 0.22);
+  color: var(--color-muted);
+}
+.yes-no[data-yes] .yes-no-mark {
+  background: var(--color-ink);
+  box-shadow: none;
+  color: #fff;
+}
+.yes-no:not([data-yes]) {
+  color: var(--color-ink-2);
+}
+.copy-btn {
+  display: inline-flex;
+  width: 1.75rem;
+  height: 1.75rem;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  position: absolute;
+  top: 0.5rem;
+  right: 0.5rem;
+  border-radius: 8px;
+  color: var(--color-muted);
+  opacity: 0;
+  transition:
+    opacity 150ms var(--ease-out-soft),
+    background-color 150ms var(--ease-out-soft),
+    color 150ms var(--ease-out-soft),
+    transform 150ms var(--ease-out-soft);
+}
+.field:hover .copy-btn,
+.copy-btn:focus-visible,
+.copy-btn[data-copied] {
+  opacity: 1;
+}
+.copy-btn:hover {
+  background: var(--color-warm);
+  color: var(--color-ink);
+}
+.copy-btn:active {
+  transform: scale(0.9);
+}
+.copy-btn[data-copied] {
+  color: var(--tone);
+}
+@media (hover: none) {
+  .copy-btn {
+    opacity: 1;
+  }
+}
+.props-sub {
+  position: relative;
+  border-top: 1px solid var(--color-frame);
+  padding: 0.875rem 0 0.25rem;
+}
+.props-sub-title {
+  padding: 0 1.25rem 0.25rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--color-muted);
+}
+.props-item + .props-item::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 1.25rem;
+  height: 1px;
+  background: var(--color-frame);
+}
+.props-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.625rem 1.25rem;
+  font-size: 0.875rem;
+}
+.props-index {
+  display: inline-flex;
+  width: 1.375rem;
+  height: 1.375rem;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  background: var(--color-warm);
+  font-size: 0.6875rem;
+  font-weight: 500;
+  color: var(--color-muted);
+}
+
+/* The chatbot's notes: a Notion callout, the spark in the page colour. */
+.request-callout {
+  display: flex;
+  gap: 0.875rem;
+  border-radius: 16px;
+  background: var(--color-warm);
+  padding: 1rem 1.25rem;
+}
+.request-callout-icon {
+  display: inline-flex;
+  width: 1.75rem;
+  height: 1.75rem;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  background: #fff;
+  color: var(--tone);
+  box-shadow: inset 0 0 0 1px var(--color-frame);
+}
+
+/* The decision: a white card lifted just enough to read as the thing you act on, a drawing on a
+   wash of the page colour at its head. */
+.decide-card {
+  overflow: hidden;
+  border-radius: 22px;
+  background: #fff;
+  box-shadow: inset 0 0 0 1px var(--color-frame), var(--shadow-lift);
+  animation-delay: 80ms;
+}
+.decide-art {
+  display: flex;
+  height: 8.5rem;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 1.25rem 1.5rem 0;
+  background: var(--tone-soft);
+}
+.decide-art img {
+  width: auto;
+  max-width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: bottom;
+  animation: art-in 800ms var(--ease-spring) 200ms backwards;
+}
+@keyframes art-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+.decide-body {
+  padding: 1.25rem 1.375rem 1.375rem;
+}
+.decided-badge {
+  display: inline-flex;
+  width: 2.25rem;
+  height: 2.25rem;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  background: var(--tone);
+  color: var(--on-tone);
+  animation: badge-pop 500ms var(--ease-spring) 250ms backwards;
+}
+.decide-card[data-decision="REJECTED"] .decided-badge {
+  background: var(--color-warm);
+  color: var(--color-muted);
+}
+@keyframes badge-pop {
+  from {
+    transform: scale(0.6);
+    opacity: 0;
+  }
+}
+/* Swapping to the confirm step: a short rise, no bounce. */
+.swap-in {
+  animation: swap-in 260ms var(--ease-out-soft) both;
+}
+@keyframes swap-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+/* Where it stands: three steps on one thread. */
+@keyframes live-ping {
+  50% {
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--tone) 22%, transparent);
+  }
+}
+.timeline-step {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1.25rem minmax(0, 1fr);
+  gap: 0.875rem;
+  padding-bottom: 1.375rem;
+}
+.timeline-step:last-child {
+  padding-bottom: 0;
+}
+.timeline-step:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  left: calc(0.625rem - 0.75px);
+  top: 1.5rem;
+  bottom: 0.25rem;
+  width: 1.5px;
+  border-radius: 9999px;
+  background: var(--color-frame);
+}
+.timeline-step[data-state="done"]:not(:last-child)::before {
+  background: #cfccc6;
+}
+.timeline-dot {
+  position: relative;
+  margin-top: 0.0625rem;
+  width: 1.25rem;
+  height: 1.25rem;
+  border-radius: 9999px;
+  background: #fff;
+  box-shadow: inset 0 0 0 1.5px var(--color-line);
+}
+.timeline-step[data-state="done"] .timeline-dot {
+  background: var(--color-ink);
+  box-shadow: none;
+}
+.timeline-step[data-state="done"] .timeline-dot::after {
+  content: "";
+  position: absolute;
+  left: 0.4rem;
+  top: 0.26rem;
+  width: 0.3rem;
+  height: 0.55rem;
+  border: solid #fff;
+  border-width: 0 1.6px 1.6px 0;
+  transform: rotate(45deg);
+}
+.timeline-step[data-state="now"] .timeline-dot {
+  box-shadow: inset 0 0 0 1.5px var(--tone);
+}
+.timeline-step[data-state="now"] .timeline-dot::after {
+  content: "";
+  position: absolute;
+  inset: 0.375rem;
+  border-radius: 9999px;
+  background: var(--tone);
+  animation: live-ping 1.8s ease-in-out infinite;
+}
+.timeline-step[data-state="later"] p {
+  color: var(--color-muted);
+}
+.timeline-link {
+  text-decoration: underline;
+  text-decoration-color: transparent;
+  text-underline-offset: 3px;
+  transition: text-decoration-color 150ms var(--ease-out-soft);
+}
+.timeline-link:hover {
+  text-decoration-color: currentColor;
+}
+.status-pill.no-dot {
+  padding: 0 0.55rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .suggest-pop,
+  .suggest-pill,
+  .decide-art img,
+  .cover-bar,
+  .ring-fill,
+  .words-bubble,
+  .decided-badge,
+  .swap-in,
+  .timeline-step[data-state="now"] .timeline-dot::after {
+    animation: none;
+  }
+  .suggest-pop {
+    transform: none;
+  }
+}
+
+/* The side column follows you down the page, but only on screens tall enough to show all of it. */
+@media (min-width: 1024px) and (min-height: 760px) {
+  .request-side {
+    position: sticky;
+    top: 2rem;
+    align-self: start;
+  }
+}

@@ -1,5 +1,5 @@
-import { CaseList } from "@/components/case-list";
+import { DashboardOverview } from "@/components/dashboard-overview";
 
 export default function Home() {
-  return <CaseList />;
+  return <DashboardOverview />;
 }

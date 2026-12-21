@@ -54,7 +54,7 @@ export function DeleteCaseButton({
     }
     dialog.current?.close();
     toast.showSuccess(`"${caseName}" deleted.`);
-    router.replace("/#cases");
+    router.replace("/cases");
   }
 
   const contents = [

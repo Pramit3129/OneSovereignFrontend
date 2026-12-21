@@ -1,20 +1,36 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
 import { listIntakes } from "@/lib/api";
 import { clearToken } from "@/lib/auth";
 
 const LINKS = [
-  { href: "/#how", label: "How it works" },
-  { href: "/#documents", label: "Documents" },
-  { href: "/#cases", label: "Cases" },
+  { href: "/", label: "Overview" },
+  { href: "/cases", label: "Cases" },
 ];
 
+// How many requests wait for a decision. Read again on every page change, so the count follows
+// approvals and rejections.
+export function usePendingCount(): number {
+  const pathname = usePathname();
+  const [count, setCount] = useState(0);
+  useEffect(() => {
+    let alive = true;
+    listIntakes("PENDING")
+      .then((list) => alive && setCount(list.length))
+      .catch(() => alive && setCount(0));
+    return () => {
+      alive = false;
+    };
+  }, [pathname]);
+  return count;
+}
+
 // A small count of the requests waiting for a decision. Hidden when there are none.
-function PendingBadge({ count }: { count: number }) {
+export function PendingBadge({ count }: { count: number }) {
   if (count === 0) return null;
   return (
     <span className="ml-1.5 inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-black px-1 text-[11px] font-medium text-white tabular-nums">
@@ -23,8 +39,9 @@ function PendingBadge({ count }: { count: number }) {
   );
 }
 
-// The account button: change password, sign out.
-function AccountMenu() {
+// The account button: change password, sign out. `wide` is the sidebar version: name and avatar,
+// with the menu opening upward.
+export function AccountMenu({ wide = false, name }: { wide?: boolean; name?: string }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
@@ -52,20 +69,43 @@ function AccountMenu() {
 
   return (
     <div ref={box} className="relative">
-      <button
-        type="button"
-        aria-label="Account"
-        aria-expanded={open}
-        onClick={() => setOpen(!open)}
-        className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--color-warm)] text-[var(--color-ink-2)] transition-colors duration-150 hover:bg-[var(--color-sand)]"
-      >
-        <svg viewBox="0 0 16 16" width="14" height="14" fill="none" aria-hidden="true">
-          <circle cx="8" cy="5.5" r="2.6" stroke="currentColor" strokeWidth="1.5" />
-          <path d="M2.8 14c.6-2.6 2.6-3.8 5.2-3.8s4.6 1.2 5.2 3.8" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-        </svg>
-      </button>
+      {wide ? (
+        <button
+          type="button"
+          aria-label="Account"
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+          className="outline-link w-full"
+        >
+          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-black text-[11px] font-semibold text-white uppercase">
+            {name ? name.charAt(0) : "B"}
+          </span>
+          <span className="min-w-0 flex-1 truncate text-left">{name || "Broker"}</span>
+          <svg viewBox="0 0 16 16" width="12" height="12" fill="none" aria-hidden="true" className="text-[var(--color-faint)]">
+            <path d="M5 6.5 8 3.5l3 3M5 9.5l3 3 3-3" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        </button>
+      ) : (
+        <button
+          type="button"
+          aria-label="Account"
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+          className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--color-warm)] text-[var(--color-ink-2)] transition-colors duration-150 hover:bg-[var(--color-sand)]"
+        >
+          <svg viewBox="0 0 16 16" width="14" height="14" fill="none" aria-hidden="true">
+            <circle cx="8" cy="5.5" r="2.6" stroke="currentColor" strokeWidth="1.5" />
+            <path d="M2.8 14c.6-2.6 2.6-3.8 5.2-3.8s4.6 1.2 5.2 3.8" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+          </svg>
+        </button>
+      )}
       {open && (
-        <div className="card absolute right-0 mt-2 flex w-44 flex-col p-1 shadow-[var(--shadow-float)]">
+        <div
+          className={
+            "card pop-in absolute z-50 flex flex-col p-1 shadow-[var(--shadow-float)] " +
+            (wide ? "bottom-full left-0 mb-2 w-full origin-bottom" : "right-0 mt-2 w-44 origin-top-right")
+          }
+        >
           <Link href="/account" onClick={() => setOpen(false)} className="nav-link justify-start">
             Change password
           </Link>
@@ -78,16 +118,11 @@ function AccountMenu() {
   );
 }
 
+// The small-screen header (the dashboard and the case page have a sidebar from lg up).
 // Transparent over the top of the page; a translucent sheet with a hairline once content scrolls under it.
 export function SiteHeader({ className = "" }: { className?: string }) {
   const ref = useRef<HTMLElement>(null);
-  const [pendingCount, setPendingCount] = useState(0);
-
-  useEffect(() => {
-    listIntakes("PENDING")
-      .then((list) => setPendingCount(list.length))
-      .catch(() => setPendingCount(0));
-  }, []);
+  const pendingCount = usePendingCount();
 
   useEffect(() => {
     const header = ref.current;
@@ -131,17 +166,7 @@ export function SiteHeader({ className = "" }: { className?: string }) {
           </nav>
         </div>
         <div className="flex items-center gap-1.5">
-          {/* Utilities lose to the unlayered .nav-link, so the breakpoint lives on a wrapper. */}
-          <span className="md:hidden">
-            <Link href="/#cases" className="nav-link">
-              Cases
-            </Link>
-            <Link href="/requests" className="nav-link">
-              Requests
-              <PendingBadge count={pendingCount} />
-            </Link>
-          </span>
-          <Link href="/#new-case" className="btn btn-primary btn-sm group">
+          <Link href="/cases/new" className="btn btn-primary btn-sm group">
             New case
             <svg
               viewBox="0 0 12 12"
@@ -157,6 +182,15 @@ export function SiteHeader({ className = "" }: { className?: string }) {
           <AccountMenu />
         </div>
       </div>
+      {/* Small screens: the same links as a row of pills under the bar. */}
+      <nav aria-label="Main" className="no-scrollbar mx-auto flex max-w-6xl gap-0.5 overflow-x-auto px-4 pb-2 md:hidden">
+        {[...LINKS, { href: "/requests", label: "Requests" }].map((link) => (
+          <Link key={link.href} href={link.href} className="nav-link shrink-0">
+            {link.label}
+            {link.href === "/requests" && <PendingBadge count={pendingCount} />}
+          </Link>
+        ))}
+      </nav>
     </header>
   );
 }

@@ -146,7 +146,7 @@ export function CaseSummary() {
       <Desk caseId={caseId}>
         <div className="paper mx-auto flex max-w-[52rem] flex-col items-start gap-4 px-6 py-10 sm:px-14">
           <p className="text-red-700">{loadError}</p>
-          <Link href="/#cases" className="btn btn-secondary btn-sm">
+          <Link href="/cases" className="btn btn-secondary btn-sm">
             Back to cases
           </Link>
         </div>

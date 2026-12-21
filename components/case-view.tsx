@@ -213,7 +213,7 @@ export function CaseView() {
             <Doodle src={emptyDoodle} />
           </div>
           <p className="mt-6 text-lg font-medium">{loadError}</p>
-          <Link href="/#cases" className="btn btn-primary group mt-6">
+          <Link href="/cases" className="btn btn-primary group mt-6">
             Back to cases <Arrow />
           </Link>
         </div>
@@ -420,7 +420,7 @@ export function CaseView() {
       <div>
         <header className="rise-in">
           <nav aria-label="Breadcrumb" className="flex items-center gap-1 text-sm text-[var(--color-muted)]">
-            <Link href="/#cases" className="nav-link -ml-2.5">
+            <Link href="/cases" className="nav-link -ml-2.5">
               Cases
             </Link>
             <span className="text-[var(--color-faint)]" aria-hidden="true">

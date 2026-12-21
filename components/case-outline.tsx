@@ -139,7 +139,7 @@ export function CaseSidebar({ caseId, caseName, items }: { caseId: string; caseN
             ),
           )}
           <li>
-            <Link href="/#new-case" className="outline-link text-[var(--color-faint)] hover:text-[var(--color-ink-2)]">
+            <Link href="/cases/new" className="outline-link text-[var(--color-faint)] hover:text-[var(--color-ink-2)]">
               <span className="flex w-4 justify-center text-base leading-none" aria-hidden="true">
                 +
               </span>

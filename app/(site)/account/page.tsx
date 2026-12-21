@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 
+import { PageHeader } from "@/components/dashboard-ui";
 import { useToast } from "@/components/toast-provider";
 import { changeBrokerPassword, errorMessage } from "@/lib/api";
 
@@ -39,11 +40,14 @@ export default function AccountPage() {
   }
 
   return (
-    <div className="max-w-md">
-      <p className="eyebrow">Account</p>
-      <h1 className="section-title mt-3">Change password</h1>
+    <div className="flex flex-col gap-8">
+      <PageHeader eyebrow="Settings" title="Change password" description="Use at least 8 characters. You stay signed in on this device." />
 
-      <form onSubmit={handleSubmit} noValidate className="mt-10 flex flex-col gap-6">
+      <form
+        onSubmit={handleSubmit}
+        noValidate
+        className="rise-in flex max-w-md flex-col gap-6 rounded-[16px] border border-[var(--color-frame)] bg-white p-6 sm:p-8"
+      >
         <label className="flex flex-col gap-2 text-sm font-medium">
           Current password
           <input
