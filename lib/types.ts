@@ -9,8 +9,13 @@ export type TransactionType = "PURCHASE" | "REFINANCE";
 export type PurchaseType = "INDIVIDUAL" | "ASSIGNMENT";
 export type AssignmentRole = "ASSIGNOR" | "ASSIGNEE";
 
+export type CaseStatus = "NEW" | "OLD" | "PROCESSING";
+
 export type Case = {
   caseId: string;
+  status: CaseStatus;
+  // Set when the case came from the borrower chatbot.
+  borrowerId: string | null;
   caseName: string;
   noOfApplicant: number;
   dealType: DealType;
@@ -108,3 +113,73 @@ export type ApplicationUpdate = {
   annualIncome?: number;
   taxYear?: number;
 };
+
+// Broker login and the borrower requests (what the chatbot collected).
+
+export type IntakeDecision = "PENDING" | "APPROVED" | "REJECTED";
+export type IntakeOutcome = "specialist" | "conventional" | "shortfall" | "declined";
+
+export type IntakeMortgage = {
+  position: number | null;
+  balance: number | null;
+  interestRate: number | null;
+  lender: string | null;
+};
+
+export type IntakeOtherProperty = {
+  address: string | null;
+  value: number | null;
+  mortgageBalances: number[];
+};
+
+export type IntakeBorrower = {
+  borrowerId: string;
+  username: string;
+  firstName: string;
+  lastName: string;
+  email: string | null;
+  phone: string | null;
+  createdAt: string;
+};
+
+// Every fact may be null: the borrower has not said it.
+export type Intake = {
+  caseId: string;
+  borrowerId: string;
+  decision: IntakeDecision;
+  decidedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  situation: string | null;
+  referralSource: string | null;
+  transactionType: "purchase" | "refinance" | null;
+  propertyCity: string | null;
+  propertyProvince: string | null;
+  propertyType: string | null;
+  propertyValue: DecimalString | null;
+  valuationSource: string | null;
+  downPayment: DecimalString | null;
+  hasPurchaseContract: boolean | null;
+  subjectRemovalDate: string | null;
+  lookingDuration: string | null;
+  mortgages: IntakeMortgage[] | null;
+  refinanceReason: string | null;
+  paymentsUpToDate: boolean | null;
+  spokeToBankOrBroker: boolean | null;
+  bankFeedback: string | null;
+  canAddFunds: boolean | null;
+  additionalFunds: DecimalString | null;
+  additionalFundsSource: string | null;
+  hasOtherProperties: boolean | null;
+  otherProperties: IntakeOtherProperty[] | null;
+  fullName: string | null;
+  phone: string | null;
+  email: string | null;
+  notes: string | null;
+  outcome: IntakeOutcome | null;
+  outcomeReason: string | null;
+  borrower: IntakeBorrower;
+  case: { caseId: string; caseName: string; status: CaseStatus };
+};
+
+export type ApproveResult = { intake: Intake; applied: string[] };
