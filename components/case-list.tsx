@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { createCase, errorMessage, listCases } from "@/lib/api";
 import {
+  CASE_STATUS_LABELS,
   DEAL_TYPE_LABELS,
   PURCHASE_TYPE_LABELS,
   TRANSACTION_TYPE_LABELS,
@@ -479,7 +480,13 @@ function CaseCard({ row, accent }: { row: Case; accent: string }) {
           </svg>
         </span>
       </div>
-      <p className="mt-8 truncate text-[17px] font-medium tracking-[-0.01em]">{row.caseName}</p>
+      <div className="mt-6 flex flex-wrap gap-1.5">
+        <span className={"chip " + (row.status === "NEW" ? "chip-ink" : row.status === "PROCESSING" ? "chip-done" : "chip-muted")}>
+          {CASE_STATUS_LABELS[row.status]}
+        </span>
+        {row.borrowerId && <span className="chip">From chatbot</span>}
+      </div>
+      <p className="mt-3 truncate text-[17px] font-medium tracking-[-0.01em]">{row.caseName}</p>
       {deal.length > 0 && <p className="mt-1 truncate text-sm text-[var(--color-ink-2)]">{deal.join(" · ")}</p>}
       <div className="mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-[var(--color-muted)]">
         <span className="flex -space-x-1" aria-hidden="true">

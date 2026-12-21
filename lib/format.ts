@@ -1,4 +1,4 @@
-import type { AssignmentRole, Case, DealType, PurchaseType, TransactionType } from "./types";
+import type { AssignmentRole, Case, CaseStatus, DealType, IntakeDecision, IntakeOutcome, PurchaseType, TransactionType } from "./types";
 
 const cadFormatter = new Intl.NumberFormat("en-CA", {
   style: "currency",
@@ -107,4 +107,35 @@ export function dealLabels(caseRow: Pick<Case, "dealType" | "transactionType" | 
   if (caseRow.transactionType) labels.push(TRANSACTION_TYPE_LABELS[caseRow.transactionType]);
   if (caseRow.purchaseType === "ASSIGNMENT") labels.push(PURCHASE_TYPE_LABELS.ASSIGNMENT);
   return labels;
+}
+
+export const CASE_STATUS_LABELS: Record<CaseStatus, string> = { NEW: "New", PROCESSING: "Processing", OLD: "Old" };
+export const DECISION_LABELS: Record<IntakeDecision, string> = { PENDING: "Pending", APPROVED: "Approved", REJECTED: "Rejected" };
+
+// Short form, for badges.
+export const OUTCOME_SHORT_LABELS: Record<IntakeOutcome, string> = {
+  specialist: "Specialist",
+  conventional: "Conventional",
+  shortfall: "Shortfall",
+  declined: "Declined",
+};
+
+// The chatbot's suggestion in plain words.
+export const OUTCOME_LABELS: Record<IntakeOutcome, string> = {
+  specialist: "Fits our guidelines: mortgage specialist",
+  conventional: "Conventional lender may fit",
+  shortfall: "Down payment / equity short",
+  declined: "Outside our guidelines",
+};
+
+// "single_family" -> "Single family". Null -> "—".
+export function readableLabel(value: string | null): string {
+  if (!value) return "—";
+  const text = value.replace(/_/g, " ");
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+export function formatYesNo(value: boolean | null): string {
+  if (value === null) return "—";
+  return value ? "Yes" : "No";
 }

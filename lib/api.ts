@@ -2,12 +2,16 @@ import type {
   AnnualIncomeResult,
   Application,
   ApplicationUpdate,
+  ApproveResult,
   Case,
   ExecutiveSummary,
   FinancialRecord,
+  Intake,
+  IntakeDecision,
   NewCase,
   Property,
 } from "./types";
+import { clearToken, getToken } from "./auth";
 
 export const API_URL =
   process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3000/api/v1";
@@ -44,17 +48,42 @@ function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   return requestUrl<T>(EXTRACT_URL + path, init);
 }
 
+// The token is missing, wrong or expired: forget it and go to the login page.
+function signOutAfter401() {
+  clearToken();
+  // A full page load also resets any state left from the old session.
+  // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+  if (window.location.pathname !== "/login") window.location.assign("/login");
+}
+
 async function requestUrl<T>(url: string, init: RequestInit = {}): Promise<T> {
+  const headers = new Headers(init.headers);
+  const token = getToken();
+  if (token) headers.set("Authorization", "Bearer " + token);
+
   let response: Response;
   try {
-    response = await fetch(url, init);
+    response = await fetch(url, { ...init, headers });
   } catch {
     throw new ApiError(0, "network_error", "Could not reach the server. Is the backend running?");
   }
 
-  if (!response.ok) throw await readError(response);
+  if (!response.ok) {
+    const error = await readError(response);
+    // A wrong password (invalid_credentials) is also a 401, but must not sign the broker out.
+    if (error.status === 401 && error.code === "unauthorized") signOutAfter401();
+    throw error;
+  }
   if (response.status === 204) return undefined as T;
   return response.json() as Promise<T>;
+}
+
+function jsonInit(method: string, body: unknown): RequestInit {
+  return {
+    method,
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  };
 }
 
 function sendJson<T>(method: string, path: string, body: unknown): Promise<T> {
@@ -156,6 +185,39 @@ export function getExecutiveSummary(caseId: string) {
   return requestUrl<ExecutiveSummary>(API_URL + "/executive-summary/" + caseId);
 }
 
+// Broker login
+
+export function brokerLogin(username: string, password: string) {
+  return requestUrl<{ token: string }>(API_URL + "/auth/broker/login", jsonInit("POST", { username, password }));
+}
+
+export function getBrokerMe() {
+  return requestUrl<{ brokerId: string; username: string }>(API_URL + "/auth/broker/me");
+}
+
+export function changeBrokerPassword(currentPassword: string, newPassword: string) {
+  return requestUrl<void>(API_URL + "/auth/broker/password", jsonInit("POST", { currentPassword, newPassword }));
+}
+
+// Borrower requests (intakes)
+
+export function listIntakes(decision?: IntakeDecision) {
+  const query = decision ? "?decision=" + decision : "";
+  return requestUrl<Intake[]>(API_URL + "/intakes" + query);
+}
+
+export function getIntake(caseId: string) {
+  return requestUrl<Intake>(API_URL + "/intakes/" + caseId);
+}
+
+export function approveIntake(caseId: string) {
+  return requestUrl<ApproveResult>(API_URL + "/intakes/" + caseId + "/approve", { method: "POST" });
+}
+
+export function rejectIntake(caseId: string) {
+  return requestUrl<Intake>(API_URL + "/intakes/" + caseId + "/reject", { method: "POST" });
+}
+
 // Extra guidance for errors that mean an earlier step is missing.
 const ERROR_HINTS: Record<string, string> = {
   no_applicants: "Upload the applications (step 1) first.",
@@ -164,6 +226,7 @@ const ERROR_HINTS: Record<string, string> = {
   applicant_count_mismatch: "Count only the real applicants, not a spouse who is only named on the form.",
   assignment_roles_missing: "An assignment needs the assignor's and the assignee's application forms.",
   cps_not_used_for_refinance: "A refinance has no purchase contract.",
+  intake_locked: "This request was already decided.",
   ai_unavailable: "Set OPENAI_API_KEY on the backend.",
 };
 
