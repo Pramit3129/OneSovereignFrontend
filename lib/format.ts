@@ -1,4 +1,4 @@
-import type { AssignmentRole, Case, CaseStatus, DealType, IntakeDecision, IntakeOutcome, PurchaseType, TransactionType } from "./types";
+import type { AssignmentRole, Case, CaseStatus, DealType, DocumentType, IntakeDecision, IntakeOutcome, LoanType, PurchaseType, TransactionType } from "./types";
 
 const cadFormatter = new Intl.NumberFormat("en-CA", {
   style: "currency",
@@ -95,16 +95,35 @@ export function formatTaxYear(taxYear: number | null): string {
 }
 
 export const DEAL_TYPE_LABELS: Record<DealType, string> = { LAND: "Land", HOUSE: "House" };
-export const TRANSACTION_TYPE_LABELS: Record<TransactionType, string> = { PURCHASE: "Purchase", REFINANCE: "Refinance" };
+export const LOAN_TYPE_LABELS: Record<LoanType, string> = {
+  PURCHASE: "Purchase",
+  REFINANCE: "Refinance",
+  CONSTRUCTION: "Construction",
+  CONSTRUCTION_REFINANCE: "Construction refinance",
+};
+
+export function loanTypeOf(caseRow: Pick<Case, "isConstruction" | "transactionType">): LoanType {
+  const refinance = caseRow.transactionType === "REFINANCE";
+  if (caseRow.isConstruction) return refinance ? "CONSTRUCTION_REFINANCE" : "CONSTRUCTION";
+  return refinance ? "REFINANCE" : "PURCHASE";
+}
+
+// What the backend stores for a loan type.
+export function loanTypeFields(loanType: LoanType): { isConstruction: boolean; transactionType: TransactionType } {
+  const isConstruction = loanType === "CONSTRUCTION" || loanType === "CONSTRUCTION_REFINANCE";
+  const refinance = loanType === "REFINANCE" || loanType === "CONSTRUCTION_REFINANCE";
+  return { isConstruction, transactionType: refinance ? "REFINANCE" : "PURCHASE" };
+}
+
 export const PURCHASE_TYPE_LABELS: Record<PurchaseType, string> = { INDIVIDUAL: "Individual", ASSIGNMENT: "Assignment" };
 export const ASSIGNMENT_ROLE_LABELS: Record<AssignmentRole, string> = { ASSIGNOR: "Assignor", ASSIGNEE: "Assignee" };
 
 // ["House", "Purchase", "Assignment"]: the deal in a few words. The purchase type is only named for
 // an assignment. A field the backend did not send is left out.
-export function dealLabels(caseRow: Pick<Case, "dealType" | "transactionType" | "purchaseType">): string[] {
+export function dealLabels(caseRow: Pick<Case, "dealType" | "transactionType" | "purchaseType" | "isConstruction">): string[] {
   const labels: string[] = [];
   if (caseRow.dealType) labels.push(DEAL_TYPE_LABELS[caseRow.dealType]);
-  if (caseRow.transactionType) labels.push(TRANSACTION_TYPE_LABELS[caseRow.transactionType]);
+  if (caseRow.transactionType) labels.push(LOAN_TYPE_LABELS[loanTypeOf(caseRow)]);
   if (caseRow.purchaseType === "ASSIGNMENT") labels.push(PURCHASE_TYPE_LABELS.ASSIGNMENT);
   return labels;
 }
@@ -128,6 +147,16 @@ export const OUTCOME_LABELS: Record<IntakeOutcome, string> = {
   declined: "Outside our guidelines",
 };
 
+// Money with whole-dollar amounts left without ".00".
+export function formatMoney(value: string | number | null | undefined): string {
+  return formatCad(value).replace(/\.00$/, "");
+}
+
+// A ratio from the backend: "0.6694" -> "66.9%".
+export function formatRatio(ratio: string): string {
+  return Number((Number(ratio) * 100).toFixed(1)) + "%";
+}
+
 // "single_family" -> "Single family". Null -> "—".
 export function readableLabel(value: string | null): string {
   if (!value) return "—";
@@ -138,4 +167,36 @@ export function readableLabel(value: string | null): string {
 export function formatYesNo(value: boolean | null): string {
   if (value === null) return "—";
   return value ? "Yes" : "No";
+}
+
+export const DOCUMENT_TYPE_LABELS: Record<DocumentType, string> = {
+  APPLICATION: "Mortgage applications",
+  CREDIT_BUREAU: "Credit bureau",
+  ANNUAL_INCOME: "T1 / NOA",
+  NET_WORTH: "Personal net worth",
+  APPRAISAL: "Appraisal",
+  PURCHASE_CONTRACT: "Purchase contract",
+  MORTGAGE_STATEMENT: "Mortgage statement",
+  RENT_SCHEDULE: "Rent schedule",
+  CONSTRUCTION_BUDGET: "Construction budget",
+  BUILDER_BIO: "Builder history",
+  CONSENT: "Consent",
+  OTHER: "Other",
+};
+
+// A real moment in time (an upload, a notification): shown in the reader's own time zone.
+export function formatLocalDate(iso: string): string {
+  return new Date(iso).toLocaleDateString("en-CA", { year: "numeric", month: "short", day: "numeric" });
+}
+
+// "just now", "5 min ago", "3 h ago", "2 d ago", then the date.
+export function formatTimeAgo(iso: string): string {
+  const minutes = Math.floor((Date.now() - new Date(iso).getTime()) / 60000);
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return minutes + " min ago";
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return hours + " h ago";
+  const days = Math.floor(hours / 24);
+  if (days < 7) return days + " d ago";
+  return formatLocalDate(iso);
 }

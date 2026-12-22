@@ -1,3 +1,4 @@
+import { NotificationsProvider } from "@/components/notifications";
 import { RequireBroker } from "@/components/require-broker";
 import { SiteHeader } from "@/components/site-header";
 
@@ -6,8 +7,10 @@ import { SiteHeader } from "@/components/site-header";
 export default function WorkspaceLayout({ children }: { children: React.ReactNode }) {
   return (
     <RequireBroker>
-      <SiteHeader className="lg:hidden" />
-      <main className="w-full flex-1">{children}</main>
+      <NotificationsProvider>
+        <SiteHeader className="lg:hidden" />
+        <main className="w-full flex-1">{children}</main>
+      </NotificationsProvider>
     </RequireBroker>
   );
 }

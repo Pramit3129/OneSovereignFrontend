@@ -3,13 +3,9 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
-import { ART, DocArt, type DocKind, INK } from "./landing-art";
+import { ACCEPT_ATTRIBUTE, checkFiles, formatSize } from "@/lib/files";
 
-// Same limits as the backend upload middleware.
-const MAX_FILES = 20;
-const MAX_FILE_BYTES = 20 * 1024 * 1024;
-const ACCEPTED_TYPES = ["application/pdf", "image/png", "image/jpeg"];
-const ACCEPT_ATTRIBUTE = ".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg";
+import { ART, DocArt, type DocKind, INK } from "./landing-art";
 
 export type DocState = "done" | "busy" | "locked" | "todo";
 
@@ -23,11 +19,12 @@ type Props = {
   optional?: boolean;
   // An earlier step is missing: says which, and the block takes no files.
   lockedHint?: string;
-  // This document cannot be uploaded again as things are (e.g. applicants exist): says why.
-  reuploadHint?: string;
+  // Files are stored for this document but have not been read.
+  unread?: boolean;
   // True while the extraction request is running.
   busy: boolean;
-  onUpload: (files: File[]) => Promise<boolean>;
+  // Calls `onStored` for each file once it is saved, so a retry does not add it twice.
+  onUpload: (files: File[], onStored: (file: File) => void) => Promise<boolean>;
   onInvalid: (message: string) => void;
   // Header action, e.g. deleting the applicants.
   action?: React.ReactNode;
@@ -41,17 +38,6 @@ type Props = {
   children?: React.ReactNode;
 };
 
-function checkFiles(files: File[]): string | null {
-  if (files.length > MAX_FILES) return `You can upload at most ${MAX_FILES} files at once.`;
-  for (const file of files) {
-    if (!ACCEPTED_TYPES.includes(file.type)) {
-      return `Only PDF, PNG and JPEG files are supported: ${file.name}`;
-    }
-    if (file.size > MAX_FILE_BYTES) return `${file.name} is larger than 20 MB.`;
-  }
-  return null;
-}
-
 // One uploaded document of a case: its title and status, a way to add files, and what was read from them.
 export function DocumentBlock({
   id,
@@ -61,7 +47,7 @@ export function DocumentBlock({
   done,
   optional = false,
   lockedHint,
-  reuploadHint,
+  unread = false,
   busy,
   onUpload,
   onInvalid,
@@ -80,7 +66,7 @@ export function DocumentBlock({
   const [dragging, setDragging] = useState(false);
 
   const locked = !!lockedHint;
-  const canTakeFiles = !locked && !reuploadHint && !busy;
+  const canTakeFiles = !locked && !busy;
   const state: DocState = busy ? "busy" : locked ? "locked" : done ? "done" : "todo";
 
   // Folding. Until the reader toggles a block, it follows the case: open while it wants files or is
@@ -131,7 +117,7 @@ export function DocumentBlock({
     submittingRef.current = true;
     let ok = false;
     try {
-      ok = await onUpload(files);
+      ok = await onUpload(files, (stored) => setFiles((current) => current.filter((file) => file !== stored)));
     } finally {
       submittingRef.current = false;
     }
@@ -170,7 +156,7 @@ export function DocumentBlock({
     : {};
 
   const showDropzone = canTakeFiles && !done && files.length === 0;
-  const showReplace = canTakeFiles && done && files.length === 0;
+  const showAddMore = canTakeFiles && done && files.length === 0;
 
   const bodyId = id + "-body";
   let subline: React.ReactNode = description;
@@ -183,7 +169,7 @@ export function DocumentBlock({
       </span>
     );
   }
-  const hasTopRow = locked || !!reuploadHint || !!action || showReplace;
+  const hasTopRow = locked || !!action || showAddMore;
 
   return (
     <article
@@ -227,7 +213,7 @@ export function DocumentBlock({
                 {title}
               </button>
             </h3>
-            <StatusChip state={state} selected={files.length} />
+            <StatusChip state={state} selected={files.length} unread={unread} />
             {optional && state !== "done" && files.length === 0 && <span className="chip chip-muted">Optional</span>}
           </div>
           <p className="mt-1 max-w-xl truncate text-sm leading-5 text-[var(--color-muted)] sm:whitespace-normal">{subline}</p>
@@ -249,15 +235,14 @@ export function DocumentBlock({
               <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
                 <div className="min-w-0">
                   {locked && <Note icon={<LockIcon />}>{lockedHint}</Note>}
-                  {!locked && reuploadHint && <Note icon={<LockIcon />}>{reuploadHint}</Note>}
                 </div>
-                {(action || showReplace) && (
+                {(action || showAddMore) && (
                   <div className="flex shrink-0 items-center gap-1.5">
                     {action}
-                    {showReplace && (
+                    {showAddMore && (
                       <button type="button" onClick={openPicker} className="btn btn-secondary btn-sm group">
                         <UploadIcon className="transition-transform duration-200 group-hover:-translate-y-px" />
-                        Replace files
+                        Add files
                       </button>
                     )}
                   </div>
@@ -287,9 +272,9 @@ export function DocumentBlock({
                 <span className="text-xs text-[var(--color-faint)]">PDF, PNG or JPG · up to 20 files, 20 MB each</span>
               </button>
             )}
-            {showReplace && dragging && (
+            {showAddMore && dragging && (
               <p className="pop-in rounded-[14px] border border-dashed border-[var(--color-ink)] bg-white px-4 py-4 text-center text-sm">
-                Release to replace with these files
+                Release to add these files
               </p>
             )}
 
@@ -300,7 +285,6 @@ export function DocumentBlock({
                 onAddMore={openPicker}
                 onClear={clearFiles}
                 onSubmit={submit}
-                replacing={done}
               />
             )}
             {busy && <Reading count={files.length} />}
@@ -314,7 +298,7 @@ export function DocumentBlock({
   );
 }
 
-function StatusChip({ state, selected }: { state: DocState; selected: number }) {
+function StatusChip({ state, selected, unread }: { state: DocState; selected: number; unread: boolean }) {
   if (state === "busy") {
     return (
       <span className="chip">
@@ -347,7 +331,7 @@ function StatusChip({ state, selected }: { state: DocState; selected: number }) 
   return (
     <span className="chip chip-muted">
       <span className="h-1.5 w-1.5 rounded-full border border-current" aria-hidden="true" />
-      To upload
+      {unread ? "Needs reading" : "To upload"}
     </span>
   );
 }
@@ -358,14 +342,12 @@ function SelectedFiles({
   onAddMore,
   onClear,
   onSubmit,
-  replacing,
 }: {
   files: File[];
   onRemove: (index: number) => void;
   onAddMore: () => void;
   onClear: () => void;
   onSubmit: () => void;
-  replacing: boolean;
 }) {
   return (
     <div className="rise-in rounded-[14px] border border-[var(--color-frame)] bg-white p-1.5 shadow-[var(--shadow-panel)]">
@@ -396,7 +378,7 @@ function SelectedFiles({
       </ul>
       <div className="mt-1.5 flex flex-wrap items-center gap-1.5 border-t border-[var(--color-frame)] px-1 pt-2.5 pb-1">
         <button type="button" onClick={onSubmit} className="btn btn-primary btn-sm group">
-          {replacing ? "Replace with" : "Read"} {files.length} file{files.length === 1 ? "" : "s"}
+          Read {files.length} file{files.length === 1 ? "" : "s"}
           <span aria-hidden="true" className="transition-transform duration-200 group-hover:translate-x-0.5">
             →
           </span>
@@ -481,9 +463,4 @@ function UploadIcon({ size = 13, className = "" }: { size?: number; className?: 
       <path d="M12 15V4M7.5 8.5 12 4l4.5 4.5M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" />
     </svg>
   );
-}
-
-function formatSize(bytes: number): string {
-  if (bytes < 1024 * 1024) return Math.max(1, Math.round(bytes / 1024)) + " KB";
-  return (bytes / (1024 * 1024)).toFixed(1) + " MB";
 }

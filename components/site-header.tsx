@@ -7,6 +7,8 @@ import { useEffect, useRef, useState } from "react";
 import { listIntakes } from "@/lib/api";
 import { clearToken } from "@/lib/auth";
 
+import { NotificationBell } from "./notifications";
+
 const LINKS = [
   { href: "/", label: "Overview" },
   { href: "/cases", label: "Cases" },
@@ -179,6 +181,7 @@ export function SiteHeader({ className = "" }: { className?: string }) {
               <path d="M4.5 2.5 8 6l-3.5 3.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
             </svg>
           </Link>
+          <NotificationBell align="right" />
           <AccountMenu />
         </div>
       </div>
