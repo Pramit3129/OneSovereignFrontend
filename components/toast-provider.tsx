@@ -58,7 +58,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
             >
               {toast.kind === "error" ? "!" : "✓"}
             </span>
-            <p className="flex-1 leading-5 text-white/90">{toast.message}</p>
+            <p className="min-w-0 flex-1 leading-5 break-words text-white/90">{toast.message}</p>
             <button
               type="button"
               onClick={() => dismiss(toast.id)}

@@ -148,7 +148,7 @@ function HeroStage() {
 // ---------- The app window: documents are read one after another, on a loop ----------
 
 // Made-up sample; no real case is shown on the landing page.
-const SAMPLE: Record<DocKind, string> = {
+const SAMPLE: Partial<Record<DocKind, string>> = {
   applications: "Ana and Luis Moreno",
   pnw: "$2,480,000 combined",
   credit: "761 · 784",

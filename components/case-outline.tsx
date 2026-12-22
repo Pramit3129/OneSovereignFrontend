@@ -11,6 +11,7 @@ import type { DocState } from "./document-block";
 import { LockIcon } from "./document-block";
 import { ART } from "./landing-art";
 import { jumpTo } from "./motion";
+import { NotificationBell } from "./notifications";
 
 // An optional document (the net worth statement) is listed but left out of the progress count.
 export type OutlineItem = { id: string; label: string; short: string; step: number; state: DocState; optional?: boolean };
@@ -83,14 +84,15 @@ export function CaseSidebar({ caseId, caseName, items }: { caseId: string; caseN
   if (caseId && caseName && !list.some((row) => row.caseId === caseId)) list.unshift({ caseId, caseName });
 
   return (
-    <aside className="sticky top-0 hidden h-screen flex-col self-start border-r border-[var(--color-frame)] bg-[var(--color-warm-2)] lg:flex print:hidden">
-      <div className="flex h-16 shrink-0 items-center px-3">
+    <aside className="sticky top-0 z-30 hidden h-screen flex-col self-start border-r border-[var(--color-frame)] bg-[var(--color-warm-2)] lg:flex print:hidden">
+      <div className="flex h-16 shrink-0 items-center justify-between px-3">
         <Link href="/" className="group flex items-center gap-2.5 rounded-[8px] px-2 py-1.5 text-[15px] font-semibold tracking-[-0.01em]">
           <span className="flex h-7 w-7 items-center justify-center rounded-[8px] bg-black text-[13px] font-semibold text-white transition-transform duration-300 ease-[var(--ease-spring)] group-hover:-rotate-6 group-active:scale-90">
             O
           </span>
           OneSovereign
         </Link>
+        <NotificationBell align="left" />
       </div>
 
       <nav aria-label="Cases" className="no-scrollbar min-h-0 flex-1 overflow-y-auto px-3 pt-3 pb-6">

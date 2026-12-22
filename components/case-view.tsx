@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 
 import {
   ApiError,
@@ -12,49 +12,45 @@ import {
   listApplications,
   listFinancialRecords,
   listProperties,
-  uploadAnnualIncomes,
-  uploadApplications,
-  uploadAppraisal,
-  uploadCps,
-  uploadCreditScores,
-  uploadPnw,
 } from "@/lib/api";
-import { dealLabels, formatCadWhole, formatUtcDate, formatUtcDateLong, sumAmounts, valuationAmount } from "@/lib/format";
-import type { AnnualIncomeResult, Application, Case, FinancialRecord, Property } from "@/lib/types";
+import {
+  dealLabels,
+  DOCUMENT_TYPE_LABELS,
+  formatCadWhole,
+  formatUtcDate,
+  formatUtcDateLong,
+  LOAN_TYPE_LABELS,
+  loanTypeOf,
+  sumAmounts,
+  valuationAmount,
+} from "@/lib/format";
+import { LOAN_DOCUMENTS, type LoanDocument } from "@/lib/loan-documents";
+import { failureMessages } from "@/lib/pipeline-errors";
+import type { Application, Case, DocumentType, FinancialRecord, PipelineStep, Property as PropertyRow } from "@/lib/types";
 import closingDoodle from "@/public/illustrations/doodles/closing.svg";
 import emptyDoodle from "@/public/illustrations/doodles/empty-cases.svg";
 import readerDoodle from "@/public/illustrations/doodles/hero-reader.svg";
 
+import { BorrowerPanel } from "./borrower-panel";
 import { CaseSidebar, CaseStrip, type OutlineItem } from "./case-outline";
 import { CaseStatus, DocumentsOverview, type KeyFigure, KeyFigures, type OverviewRow } from "./case-overview";
 import { CompletionDateField } from "./completion-date-field";
+import { DealDetails } from "./deal/deal-details";
+import { LoanFigures } from "./deal/loan-figures";
 import { DeleteCaseButton } from "./delete-case";
 import { type DocState, DocumentBlock } from "./document-block";
-import {
-  ApplicantNames,
-  AppraisalFields,
-  CpsFields,
-  CreditScoreFields,
-  ExtractedPanel,
-  NetWorthFields,
-  PersonDot,
-} from "./extracted-panels";
-import { IncomeTable } from "./income-table";
+import { DocumentRequests } from "./document-requests";
+import { DocumentsBoard } from "./documents-board";
+import { PersonDot } from "./extracted-panels";
+import { type CaseValues, ExtractedValues } from "./extracted-values";
 import { type DocKind, Doodle } from "./landing-art";
+import { hasLoanValues } from "./loan-extracted-values";
+import { LoanTypeSelect } from "./loan-type-select";
 import { Arrow, Reveal } from "./motion";
+import { PreviewDialog } from "./preview-dialog";
 import { useToast } from "./toast-provider";
-
-type UploadKey = "applications" | "pnw" | "credit-scores" | "annual-incomes" | "appraisal" | "cps";
-
-// Copies annualIncome and taxYear from the T1/NOA response onto the matching rows.
-// Applicants missing from the response were not changed, so they are kept as they are.
-function mergeIncomes(applications: Application[], results: AnnualIncomeResult[]): Application[] {
-  return applications.map((application) => {
-    const result = results.find((item) => item.applicationId === application.applicationId);
-    if (!result) return application;
-    return { ...application, annualIncome: result.annualIncome, taxYear: result.taxYear };
-  });
-}
+import { useCaseDocuments } from "./use-case-documents";
+import { useSummary } from "./use-summary";
 
 export function CaseView() {
   const params = useParams<{ caseId: string }>();
@@ -64,9 +60,11 @@ export function CaseView() {
   const [caseRow, setCaseRow] = useState<Case | null>(null);
   const [applications, setApplications] = useState<Application[]>([]);
   const [financialRecords, setFinancialRecords] = useState<FinancialRecord[]>([]);
-  const [properties, setProperties] = useState<Property[]>([]);
+  const [properties, setProperties] = useState<PropertyRow[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [busy, setBusy] = useState<Partial<Record<UploadKey, boolean>>>({});
+  // The blocks whose files are being sent and read right now.
+  const [busy, setBusy] = useState<Partial<Record<DocumentType, boolean>>>({});
+  const [previewId, setPreviewId] = useState<string | null>(null);
   const [deletingApplicants, setDeletingApplicants] = useState(false);
   // "Expand all" / "Collapse all" for the document blocks; each press bumps n.
   const [bulk, setBulk] = useState<{ open: boolean; n: number }>({ open: false, n: 0 });
@@ -103,81 +101,70 @@ export function CaseView() {
     };
   }, [caseId]);
 
-  // Runs one extraction upload. Local state is only updated on success:
-  // every error (including 422s) means nothing was saved.
-  async function runUpload<T>(
-    key: UploadKey,
-    send: () => Promise<T>,
-    apply: (result: T) => Promise<void> | void,
-    successMessage: string,
-  ): Promise<boolean> {
-    setBusy((current) => ({ ...current, [key]: true }));
+  const documents = useCaseDocuments(caseId, handleRunFinished);
+  const { summary, error: summaryError } = useSummary(caseId, caseRow, properties, applications);
+
+  // Next.js hides a left page instead of unmounting it: a modal must not stay open in it.
+  useLayoutEffect(() => () => setPreviewId(null), []);
+
+  // Reads back what a run wrote, then says how it went.
+  async function handleRunFinished(steps: PipelineStep[]) {
     try {
-      const result = await send();
-      await apply(result);
-      toast.showSuccess(successMessage);
-      return true;
+      const [loadedCase, loadedApplications, loadedRecords, loadedProperties] = await Promise.all([
+        getCase(caseId),
+        listApplications(caseId),
+        listFinancialRecords(caseId),
+        listProperties(caseId),
+      ]);
+      setCaseRow(loadedCase);
+      setApplications(loadedApplications);
+      setFinancialRecords(loadedRecords);
+      setProperties(loadedProperties);
+    } catch (error) {
+      toast.showError("The documents were read, but the case could not be refreshed: " + errorMessage(error));
+    }
+
+    const read: string[] = [];
+    for (const step of steps) {
+      if (step.status === "DONE") read.push(DOCUMENT_TYPE_LABELS[step.type]);
+    }
+    for (const message of failureMessages(steps)) toast.showError(message);
+    if (read.length > 0) toast.showSuccess("Read: " + read.join(", ") + ".");
+  }
+
+  // Stores a block's files, then reads that one type. True when it was read.
+  async function uploadAndRead(type: DocumentType, files: File[], onStored: (file: File) => void) {
+    if (documents.running) {
+      toast.showError("Documents are being read. Wait for it to finish, then try again.");
+      return false;
+    }
+    setBusy((current) => ({ ...current, [type]: true }));
+    try {
+      await documents.upload(type, files, onStored);
+      const result = await documents.run("one", type);
+      return result?.steps.find((step) => step.type === type)?.status === "DONE";
     } catch (error) {
       toast.showError(errorMessage(error));
       return false;
     } finally {
-      setBusy((current) => ({ ...current, [key]: false }));
+      setBusy((current) => ({ ...current, [type]: false }));
     }
-  }
-
-  function handleApplications(files: File[]) {
-    return runUpload("applications", () => uploadApplications(caseId, files), setApplications, "Applicants extracted.");
-  }
-
-  function handlePnw(files: File[]) {
-    return runUpload("pnw", () => uploadPnw(caseId, files), setFinancialRecords, "Net worth extracted.");
-  }
-
-  function handleCreditScores(files: File[]) {
-    // The response is the case's full applicant list.
-    return runUpload(
-      "credit-scores",
-      () => uploadCreditScores(caseId, files),
-      setApplications,
-      "Credit scores extracted.",
-    );
-  }
-
-  function handleAnnualIncomes(files: File[]) {
-    return runUpload(
-      "annual-incomes",
-      () => uploadAnnualIncomes(caseId, files),
-      (results) => setApplications((current) => mergeIncomes(current, results)),
-      "Annual income extracted.",
-    );
-  }
-
-  function handleAppraisal(files: File[]) {
-    return runUpload("appraisal", () => uploadAppraisal(caseId, files), setProperties, "Appraisal extracted.");
-  }
-
-  function handleCps(files: File[]) {
-    return runUpload(
-      "cps",
-      () => uploadCps(caseId, files),
-      async (result) => {
-        setProperties(result);
-        // The CPS upload also saves the completion date on the case, but it is not
-        // in the response, so read the case again.
-        try {
-          setCaseRow(await getCase(caseId));
-        } catch (error) {
-          toast.showError("Contract saved, but the case could not be refreshed: " + errorMessage(error));
-        }
-      },
-      "Purchase contract extracted.",
-    );
   }
 
   function handleApplicationSaved(updated: Application) {
     setApplications((current) =>
       current.map((application) => (application.applicationId === updated.applicationId ? updated : application)),
     );
+  }
+
+  function handlePropertySaved(updated: PropertyRow) {
+    setProperties((current) => current.map((property) => (property.propertyId === updated.propertyId ? updated : property)));
+  }
+
+  // The documents of a case depend on its loan type.
+  function handleLoanTypeSaved(updated: Case) {
+    setCaseRow(updated);
+    documents.refresh();
   }
 
   async function handleDeleteApplicants() {
@@ -189,7 +176,7 @@ export function CaseView() {
       for (const application of applications) {
         await deleteApplication(application.applicationId);
       }
-      toast.showSuccess("Applicants deleted. You can upload the applications again.");
+      toast.showSuccess("Applicants deleted. Run the applications again, or upload new ones.");
     } catch (error) {
       toast.showError(errorMessage(error));
     } finally {
@@ -201,6 +188,7 @@ export function CaseView() {
       } catch {
         // Keep the current rows; the next page load will correct them.
       }
+      await documents.refresh();
       setDeletingApplicants(false);
     }
   }
@@ -221,7 +209,8 @@ export function CaseView() {
     );
   }
 
-  if (!caseRow) {
+  // Waits for the documents too: without them a placeholder applicant would look read for a moment.
+  if (!caseRow || (!documents.data && !documents.loadError)) {
     return (
       <Shell sidebar={<CaseSidebar caseId={caseId} />}>
         <div className="flex flex-col gap-5" aria-label="Loading case">
@@ -237,11 +226,15 @@ export function CaseView() {
   const hasApplicants = applications.length > 0;
   const hasPnw = financialRecords.length > 0;
   const hasProperties = properties.length > 0;
-  const anyUploadRunning = Object.values(busy).some(Boolean);
+  const anyUploadRunning = Object.values(busy).some(Boolean) || documents.running;
   // A refinance has no purchase contract: the backend refuses the CPS upload.
   const isRefinance = caseRow.transactionType === "REFINANCE";
+  const data = documents.data;
   const isAssignment = caseRow.purchaseType === "ASSIGNMENT";
-  const deal = dealLabels(caseRow);
+  // The loan type has its own row, with a select.
+  const deal = dealLabels(caseRow).filter((label) => label !== LOAN_TYPE_LABELS[loanTypeOf(caseRow)]);
+  // Only the ones the backend lists for this loan type.
+  const loanDocuments = LOAN_DOCUMENTS.filter((document) => data?.steps.some((step) => step.type === document.type));
 
   // Every document after the applications only needs the applicants. The net worth statement is
   // optional, so nothing waits for it.
@@ -252,39 +245,84 @@ export function CaseView() {
 
   const creditDone = applications.some((application) => application.creditScore !== null);
   const incomeDone = applications.some((application) => application.annualIncome !== null);
-  const cpsDone = properties.some((property) => property.purchasePrice !== null) || caseRow.completionDate !== null;
+
+  function stepOfType(type: DocumentType) {
+    return data?.steps.find((step) => step.type === type);
+  }
+
+  function hasStored(type: DocumentType) {
+    return !!data?.documents.some((item) => item.type === type);
+  }
+
+  // Approving a request adds a placeholder applicant, so applicants alone do not mean the
+  // application was read. Cases from before documents were stored have no files and no step.
+  const applicationStatus = stepOfType("APPLICATION")?.status ?? null;
+  const oldCase = !hasStored("APPLICATION") && applicationStatus === null && !data?.borrower;
+  const applicationsDone = hasApplicants && (applicationStatus === "DONE" || oldCase);
+
+  // Approving also copies the city, price and deposit from the chat, so on a borrower's case
+  // these two only count as done once their document was read.
+  function wasRead(type: DocumentType) {
+    return !data?.borrower || stepOfType(type)?.status === "DONE";
+  }
+  const appraisalDone = hasProperties && wasRead("APPRAISAL");
+  const hasPrice = properties.some((property) => property.purchasePrice !== null);
+  const priceRead = hasPrice && wasRead("PURCHASE_CONTRACT");
+  // The chat never gives a completion date, so one on the case was read or typed by the broker.
+  const cpsDone = priceRead || caseRow.completionDate !== null;
+  const contractNote = priceRead || !hasPrice ? "From the contract" : "From the borrower's chat";
 
   // Progress across the required documents, for the header and the outline. The net worth
   // statement is optional and does not count.
-  const step2Required = isRefinance ? [creditDone, incomeDone, hasProperties] : [creditDone, incomeDone, hasProperties, cpsDone];
+  const step2Required = isRefinance ? [creditDone, incomeDone, appraisalDone] : [creditDone, incomeDone, appraisalDone, cpsDone];
   const step2Count = step2Required.filter(Boolean).length;
   const documentsTotal = 1 + step2Required.length;
-  const documentsDone = (hasApplicants ? 1 : 0) + step2Count;
+  const documentsDone = (applicationsDone ? 1 : 0) + step2Count;
   const summaryHref = "/cases/" + caseId + "/summary";
 
-  function stateOf(key: UploadKey, done: boolean, lockedHint?: string): DocState {
-    if (busy[key]) return "busy";
+  function isBusy(type: DocumentType) {
+    return !!busy[type] || stepOfType(type)?.status === "RUNNING";
+  }
+
+  function stateOf(type: DocumentType, done: boolean, lockedHint?: string): DocState {
+    if (isBusy(type)) return "busy";
     if (lockedHint) return "locked";
     return done ? "done" : "todo";
   }
 
   // In the order the backend guide lists the uploads.
   const outline: OutlineItem[] = [
-    { id: "doc-applications", label: "Mortgage applications", short: "Applications", step: 1, state: stateOf("applications", hasApplicants) },
-    { id: "doc-credit", label: "Credit bureau", short: "Credit", step: 2, state: stateOf("credit-scores", creditDone, step2Hint) },
-    { id: "doc-income", label: "T1 / NOA", short: "T1 / NOA", step: 2, state: stateOf("annual-incomes", incomeDone, step2Hint) },
+    { id: "doc-applications", label: "Mortgage applications", short: "Applications", step: 1, state: stateOf("APPLICATION", applicationsDone) },
+    { id: "doc-credit", label: "Credit bureau", short: "Credit", step: 2, state: stateOf("CREDIT_BUREAU", creditDone, step2Hint) },
+    { id: "doc-income", label: "T1 / NOA", short: "T1 / NOA", step: 2, state: stateOf("ANNUAL_INCOME", incomeDone, step2Hint) },
     {
       id: "doc-pnw",
       label: "Personal net worth",
       short: "Net worth",
       step: 2,
       optional: true,
-      state: stateOf("pnw", hasPnw, step2Hint),
+      state: stateOf("NET_WORTH", hasPnw, step2Hint),
     },
-    { id: "doc-appraisal", label: "Appraisal", short: "Appraisal", step: 2, state: stateOf("appraisal", hasProperties, step2Hint) },
+    { id: "doc-appraisal", label: "Appraisal", short: "Appraisal", step: 2, state: stateOf("APPRAISAL", appraisalDone, step2Hint) },
   ];
   if (!isRefinance) {
-    outline.push({ id: "doc-cps", label: "Purchase contract", short: "Contract", step: 2, state: stateOf("cps", cpsDone, cpsHint) });
+    outline.push({ id: "doc-cps", label: "Purchase contract", short: "Contract", step: 2, state: stateOf("PURCHASE_CONTRACT", cpsDone, cpsHint) });
+  }
+
+  function loanHint(document: LoanDocument) {
+    return document.needsProperties ? cpsHint : step2Hint;
+  }
+
+  for (const document of loanDocuments) {
+    const done = stepOfType(document.type)?.status === "DONE";
+    outline.push({
+      id: document.id,
+      label: document.title,
+      short: document.short,
+      step: 2,
+      optional: true,
+      state: stateOf(document.type, done, loanHint(document)),
+    });
   }
 
   // The few words each overview row shows once its document is read.
@@ -297,6 +335,11 @@ export function CaseView() {
   const withIncome = applications.filter((application) => application.annualIncome !== null).length;
 
   const waitingFor = hasApplicants ? undefined : "Waiting for applications";
+  // What an unfinished row says when files are already stored for it.
+  function storedNote(type: DocumentType) {
+    if (!hasStored(type)) return undefined;
+    return stepOfType(type)?.status === "FAILED" ? "Failed to read" : "Needs reading";
+  }
   const values: Record<string, { value?: string; note: string }> = {
     "doc-applications": {
       value:
@@ -305,7 +348,7 @@ export function CaseView() {
           : applications.length <= 2
             ? applications.map((application) => application.name).join(" and ")
             : `${applications.length} applicants`,
-      note: "Not uploaded",
+      note: storedNote("APPLICATION") ?? "Not uploaded",
     },
     "doc-pnw": {
       value:
@@ -314,22 +357,22 @@ export function CaseView() {
           : financialRecords.length === 1
             ? `${formatCadWhole(totalNetWorth)} ${financialRecords[0].netWorthType === "COMBINED" ? "combined" : "individual"}`
             : `${formatCadWhole(totalNetWorth)} · ${financialRecords.length} statements`,
-      note: waitingFor ?? "Optional",
+      note: waitingFor ?? storedNote("NET_WORTH") ?? "Optional",
     },
     "doc-credit": {
       value: scores.length <= 2 ? scores.join(" · ") : `${Math.min(...scores)}–${Math.max(...scores)}`,
-      note: waitingFor ?? "Not uploaded",
+      note: waitingFor ?? storedNote("CREDIT_BUREAU") ?? "Not uploaded",
     },
     "doc-income": {
       value:
         totalIncome === null
           ? undefined
           : `${formatCadWhole(totalIncome)}${taxYears.length > 0 ? " · " + (taxYears.length === 1 ? taxYears[0] : `${taxYears[0]}–${taxYears[taxYears.length - 1]}`) : ""}`,
-      note: waitingFor ?? "Not uploaded",
+      note: waitingFor ?? storedNote("ANNUAL_INCOME") ?? "Not uploaded",
     },
     "doc-appraisal": {
       value: hasProperties ? properties[0].proposedAddress + (properties.length > 1 ? ` +${properties.length - 1}` : "") : undefined,
-      note: waitingFor ?? "Not uploaded",
+      note: waitingFor ?? storedNote("APPRAISAL") ?? "Not uploaded",
     },
     "doc-cps": {
       value:
@@ -338,7 +381,7 @@ export function CaseView() {
           : caseRow.completionDate
             ? "Completes " + formatUtcDate(caseRow.completionDate)
             : undefined,
-      note: waitingFor ?? (hasProperties ? "Not uploaded" : "Waiting for appraisal"),
+      note: waitingFor ?? storedNote("PURCHASE_CONTRACT") ?? (hasProperties ? "Not uploaded" : "Waiting for appraisal"),
     },
   };
   const KINDS: Record<string, DocKind> = {
@@ -349,8 +392,34 @@ export function CaseView() {
     "doc-appraisal": "appraisal",
     "doc-cps": "cps",
   };
-  // The optional net worth statement never asks to be uploaded next.
-  const nextId = outline.find((item) => item.state === "todo" && !item.optional)?.id;
+  const TYPES: Record<string, DocumentType> = {
+    "doc-applications": "APPLICATION",
+    "doc-pnw": "NET_WORTH",
+    "doc-credit": "CREDIT_BUREAU",
+    "doc-income": "ANNUAL_INCOME",
+    "doc-appraisal": "APPRAISAL",
+    "doc-cps": "PURCHASE_CONTRACT",
+  };
+  const mortgages = properties.flatMap((property) => property.existingMortgages);
+  const monthlyRent = sumAmounts(properties.map((property) => property.monthlyRent));
+  const loanValues: Partial<Record<DocumentType, string | undefined>> = {
+    MORTGAGE_STATEMENT: mortgages.length > 0 ? `${mortgages.length} mortgage${mortgages.length === 1 ? "" : "s"}` : undefined,
+    RENT_SCHEDULE: monthlyRent === null ? undefined : `${formatCadWhole(monthlyRent)} a month`,
+    CONSTRUCTION_BUDGET:
+      caseRow.constructionBudget.length > 0 ? `${caseRow.constructionBudget.length} budget line${caseRow.constructionBudget.length === 1 ? "" : "s"}` : undefined,
+    BUILDER_BIO: caseRow.builderProjects.length > 0 ? `${caseRow.builderProjects.length} past project${caseRow.builderProjects.length === 1 ? "" : "s"}` : undefined,
+  };
+  for (const document of loanDocuments) {
+    values[document.id] = {
+      value: loanValues[document.type],
+      note: waitingFor ?? storedNote(document.type) ?? "Optional",
+    };
+    KINDS[document.id] = document.kind;
+    TYPES[document.id] = document.type;
+  }
+
+  // The optional net worth statement never asks to be uploaded next, nor does one already stored.
+  const nextId = outline.find((item) => item.state === "todo" && !item.optional && !hasStored(TYPES[item.id]))?.id;
   const overview: OverviewRow[] = outline.map((item) => ({
     id: item.id,
     kind: KINDS[item.id],
@@ -386,7 +455,7 @@ export function CaseView() {
         {
           label: "Purchase price",
           value: totalPrice,
-          note: totalPrice === null ? "From the contract" : properties.length > 1 ? `${properties.length} properties` : "From the contract",
+          note: properties.length > 1 && totalPrice !== null ? `${properties.length} properties` : contractNote,
         },
         {
           label: "Deposit",
@@ -394,7 +463,7 @@ export function CaseView() {
           note:
             totalDeposit !== null && totalPrice
               ? `${((totalDeposit / totalPrice) * 100).toFixed(1)}% of the price`
-              : "From the contract",
+              : contractNote,
         },
       ];
 
@@ -415,6 +484,20 @@ export function CaseView() {
     },
   ];
 
+  const extracted: CaseValues = {
+    caseRow,
+    applications,
+    applicationsDone,
+    appraisalDone,
+    cpsDone,
+    financialRecords,
+    properties,
+    onApplicationSaved: handleApplicationSaved,
+    onCaseSaved: setCaseRow,
+  };
+  // Looked up by id on every render, so a move or delete shows in the open preview.
+  const previewItem = data?.documents.find((item) => item.documentId === previewId);
+
   return (
     <Shell sidebar={<CaseSidebar caseId={caseRow.caseId} caseName={caseRow.caseName} items={outline} />}>
       <div>
@@ -434,7 +517,7 @@ export function CaseView() {
               <h1 className="case-title min-w-0 break-words">{caseRow.caseName}</h1>
               <CaseStatus read={documentsDone} total={documentsTotal} busy={anyUploadRunning} />
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <DeleteCaseButton
                 caseId={caseRow.caseId}
                 caseName={caseRow.caseName}
@@ -451,6 +534,9 @@ export function CaseView() {
                 <SummaryIcon />
                 View summary
               </Link>
+              <a href="#deal-details" className="btn btn-secondary">
+                Deal details
+              </a>
             </div>
           </div>
 
@@ -464,6 +550,9 @@ export function CaseView() {
                 ))}
               </Property>
             )}
+            <Property label="Loan type" icon={<DealIcon />}>
+              <LoanTypeSelect caseRow={caseRow} disabled={anyUploadRunning} onSaved={handleLoanTypeSaved} />
+            </Property>
             <Property label="Applicants" icon={<PeopleIcon />}>
               {hasApplicants ? (
                 <>
@@ -506,11 +595,41 @@ export function CaseView() {
         <DocumentsOverview rows={overview} />
         <KeyFigures figures={figures} />
 
+        {documents.loadError && !data && (
+          <p className="card mt-12 flex flex-wrap items-center gap-3 px-4 py-3 text-sm text-[#b3261e]">
+            <span className="min-w-0 flex-1">Stored documents could not be loaded: {documents.loadError}</span>
+            <button type="button" onClick={documents.refresh} className="btn btn-secondary btn-sm">
+              Try again
+            </button>
+          </p>
+        )}
+        {data && (
+          <>
+            {data.borrower && (
+              <>
+                <BorrowerPanel data={data} onPreview={setPreviewId} />
+                <DocumentRequests data={data} onSave={documents.saveRequests} />
+              </>
+            )}
+            <DocumentsBoard documents={documents} data={data} onPreview={setPreviewId} />
+          </>
+        )}
+        {data && previewItem && (
+          <PreviewDialog
+            key={previewItem.documentId}
+            item={previewItem}
+            data={data}
+            values={extracted}
+            onMove={documents.move}
+            onClose={() => setPreviewId(null)}
+          />
+        )}
+
         <div className="mt-20 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
           <div>
             <h2 className="text-[26px] leading-tight font-medium tracking-[-0.025em]">Upload and review</h2>
             <p className="mt-1.5 text-sm text-[var(--color-muted)]">
-              Drop files on a document to read it, or to replace what was read. Click a document to fold it.
+              Drop files on a document to add and read them. Earlier files are kept and read together. Click a document to fold it.
             </p>
           </div>
           <button
@@ -531,7 +650,7 @@ export function CaseView() {
 
         <CaseStrip items={outline} />
 
-        <StepLabel number={1} done={hasApplicants} text="Who is applying. Everything else is matched to these names." />
+        <StepLabel number={1} done={applicationsDone} text="Who is applying. Everything else is matched to these names." />
         <Reveal>
           <DocumentBlock
             id="doc-applications"
@@ -540,10 +659,10 @@ export function CaseView() {
             kind="applications"
             title="Mortgage applications"
             description={`Reads the applicant names${isAssignment ? ", and who is the assignor and the assignee" : ""}. Expects ${caseRow.noOfApplicant} applicant${caseRow.noOfApplicant === 1 ? "" : "s"}; a spouse only named on the form is left out.`}
-            done={hasApplicants}
-            reuploadHint={hasApplicants ? "Delete the applicants to upload the applications again." : undefined}
-            busy={!!busy.applications}
-            onUpload={handleApplications}
+            done={applicationsDone}
+            unread={hasStored("APPLICATION")}
+            busy={isBusy("APPLICATION")}
+            onUpload={(files, onStored) => uploadAndRead("APPLICATION", files, onStored)}
             onInvalid={toast.showError}
             emptyText="Applicant names appear here after the upload."
             action={
@@ -557,11 +676,7 @@ export function CaseView() {
               )
             }
           >
-            {hasApplicants && (
-              <ExtractedPanel>
-                <ApplicantNames applications={applications} showRoles={isAssignment} />
-              </ExtractedPanel>
-            )}
+            {hasApplicants && <ExtractedValues type="APPLICATION" values={extracted} />}
           </DocumentBlock>
         </Reveal>
 
@@ -581,16 +696,13 @@ export function CaseView() {
               description="Reads each applicant's credit score (Equifax, TransUnion)."
               done={creditDone}
               lockedHint={step2Hint}
-              busy={!!busy["credit-scores"]}
-              onUpload={handleCreditScores}
+              unread={hasStored("CREDIT_BUREAU")}
+              busy={isBusy("CREDIT_BUREAU")}
+              onUpload={(files, onStored) => uploadAndRead("CREDIT_BUREAU", files, onStored)}
               onInvalid={toast.showError}
               emptyText="Credit scores appear here after the upload."
             >
-              {creditDone && (
-                <ExtractedPanel>
-                  <CreditScoreFields applications={applications} />
-                </ExtractedPanel>
-              )}
+              {creditDone && <ExtractedValues type="CREDIT_BUREAU" values={extracted} />}
             </DocumentBlock>
           </Reveal>
 
@@ -604,16 +716,13 @@ export function CaseView() {
               description="Reads line 15000 total income. Newest tax year wins; an NOA wins over a T1 for the same year."
               done={incomeDone}
               lockedHint={step2Hint}
-              busy={!!busy["annual-incomes"]}
-              onUpload={handleAnnualIncomes}
+              unread={hasStored("ANNUAL_INCOME")}
+              busy={isBusy("ANNUAL_INCOME")}
+              onUpload={(files, onStored) => uploadAndRead("ANNUAL_INCOME", files, onStored)}
               onInvalid={toast.showError}
               emptyText="Annual income and tax year appear here after the upload."
             >
-              {hasApplicants && (
-                <ExtractedPanel label={incomeDone ? "Extracted" : "Enter by hand or upload"}>
-                  <IncomeTable applications={applications} onSaved={handleApplicationSaved} />
-                </ExtractedPanel>
-              )}
+              {hasApplicants && <ExtractedValues type="ANNUAL_INCOME" values={extracted} />}
             </DocumentBlock>
           </Reveal>
 
@@ -625,19 +734,16 @@ export function CaseView() {
               kind="pnw"
               title="Personal net worth"
               optional
-              description="Reads each statement's net worth, if the borrower provides one. Uploading again replaces the previous result."
+              description="Reads each statement's net worth, if the borrower provides one."
               done={hasPnw}
               lockedHint={step2Hint}
-              busy={!!busy.pnw}
-              onUpload={handlePnw}
+              unread={hasStored("NET_WORTH")}
+              busy={isBusy("NET_WORTH")}
+              onUpload={(files, onStored) => uploadAndRead("NET_WORTH", files, onStored)}
               onInvalid={toast.showError}
               emptyText="Net worth per statement appears here after the upload. The case and its summary work without it."
             >
-              {hasPnw && (
-                <ExtractedPanel>
-                  <NetWorthFields records={financialRecords} />
-                </ExtractedPanel>
-              )}
+              {hasPnw && <ExtractedValues type="NET_WORTH" values={extracted} />}
             </DocumentBlock>
           </Reveal>
 
@@ -648,19 +754,16 @@ export function CaseView() {
               bulk={bulk}
               kind="appraisal"
               title="Appraisal"
-              description="Reads the property addresses and the valuation. Uploading again replaces the case's properties."
-              done={hasProperties}
+              description="Reads the property addresses, the valuations and the property details."
+              done={appraisalDone}
               lockedHint={step2Hint}
-              busy={!!busy.appraisal}
-              onUpload={handleAppraisal}
+              unread={hasStored("APPRAISAL")}
+              busy={isBusy("APPRAISAL")}
+              onUpload={(files, onStored) => uploadAndRead("APPRAISAL", files, onStored)}
               onInvalid={toast.showError}
               emptyText="Property addresses and the valuation appear here after the upload."
             >
-              {hasProperties && (
-                <ExtractedPanel>
-                  <AppraisalFields properties={properties} />
-                </ExtractedPanel>
-              )}
+              {hasProperties && <ExtractedValues type="APPRAISAL" values={extracted} />}
             </DocumentBlock>
           </Reveal>
 
@@ -675,20 +778,61 @@ export function CaseView() {
                 description="Reads the purchase price, the deposit and the completion date."
                 done={cpsDone}
                 lockedHint={cpsHint}
-                busy={!!busy.cps}
-                onUpload={handleCps}
+                unread={hasStored("PURCHASE_CONTRACT")}
+                busy={isBusy("PURCHASE_CONTRACT")}
+                onUpload={(files, onStored) => uploadAndRead("PURCHASE_CONTRACT", files, onStored)}
                 onInvalid={toast.showError}
               >
-                <ExtractedPanel label={cpsDone ? "Extracted" : "Enter by hand or upload"}>
-                  <CpsFields
-                    properties={properties}
-                    completionDate={<CompletionDateField caseRow={caseRow} onSaved={setCaseRow} />}
-                  />
-                </ExtractedPanel>
+                <ExtractedValues type="PURCHASE_CONTRACT" values={extracted} />
               </DocumentBlock>
             </Reveal>
           )}
+
+          {loanDocuments.map((document) => (
+            <Reveal key={document.type}>
+              <DocumentBlock
+                id={document.id}
+                summary={values[document.id].value}
+                bulk={bulk}
+                kind={document.kind}
+                title={document.title}
+                optional
+                description={document.description}
+                done={stepOfType(document.type)?.status === "DONE"}
+                lockedHint={loanHint(document)}
+                unread={hasStored(document.type)}
+                busy={isBusy(document.type)}
+                onUpload={(files, onStored) => uploadAndRead(document.type, files, onStored)}
+                onInvalid={toast.showError}
+                emptyText={document.emptyText}
+              >
+                {/* Nothing at all when there is nothing, so the block shows its empty text. */}
+                {hasLoanValues(document.type, caseRow, properties) && <ExtractedValues type={document.type} values={extracted} />}
+              </DocumentBlock>
+            </Reveal>
+          ))}
         </div>
+
+        <section id="deal-details" aria-labelledby="deal-title" className="mt-16 flex scroll-mt-28 flex-col gap-4">
+          <div>
+            <h2 id="deal-title" className="text-[26px] leading-tight font-medium tracking-[-0.025em]">
+              Deal details
+            </h2>
+            <p className="mt-1.5 text-sm text-[var(--color-muted)]">
+              Type or correct any value. The loan and LTV below are calculated from what is saved.
+            </p>
+          </div>
+          {summaryError && <p className="text-sm text-[#b3261e]">The loan could not be calculated: {summaryError}</p>}
+          {summary && <LoanFigures summary={summary} />}
+          <DealDetails
+            caseRow={caseRow}
+            properties={properties}
+            applications={applications}
+            onCaseSaved={setCaseRow}
+            onPropertySaved={handlePropertySaved}
+            onApplicationSaved={handleApplicationSaved}
+          />
+        </section>
 
         <Reveal>
           <section className="stage mt-16 flex flex-col items-center gap-6 px-6 py-10 text-center sm:flex-row sm:px-10 sm:text-left">

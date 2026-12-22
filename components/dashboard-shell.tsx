@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 
 import { getBrokerMe } from "@/lib/api";
 
+import { NotificationBell } from "./notifications";
 import { AccountMenu, PendingBadge, SiteHeader, usePendingCount } from "./site-header";
 
 type NavItem = { href: string; label: string; icon: React.ReactNode; match: (path: string) => boolean };
@@ -53,14 +54,15 @@ function DashboardSidebar() {
   }, []);
 
   return (
-    <aside className="sticky top-0 hidden h-screen flex-col self-start border-r border-[var(--color-frame)] bg-[var(--color-warm-2)] lg:flex print:hidden">
-      <div className="flex h-16 shrink-0 items-center px-3">
+    <aside className="sticky top-0 z-30 hidden h-screen flex-col self-start border-r border-[var(--color-frame)] bg-[var(--color-warm-2)] lg:flex print:hidden">
+      <div className="flex h-16 shrink-0 items-center justify-between px-3">
         <Link href="/" className="group flex items-center gap-2.5 rounded-[8px] px-2 py-1.5 text-[15px] font-semibold tracking-[-0.01em]">
           <span className="flex h-7 w-7 items-center justify-center rounded-[8px] bg-black text-[13px] font-semibold text-white transition-transform duration-300 ease-[var(--ease-spring)] group-hover:-rotate-6 group-active:scale-90">
             O
           </span>
           OneSovereign
         </Link>
+        <NotificationBell align="left" />
       </div>
 
       <div className="px-3 pt-1">

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 
-import { errorMessage, updateCompletionDate } from "@/lib/api";
+import { errorMessage, updateCase } from "@/lib/api";
 import { formatUtcDate, toDateInputValue } from "@/lib/format";
 import type { Case } from "@/lib/types";
 
@@ -32,7 +32,7 @@ export function CompletionDateField({ caseRow, onSaved }: Props) {
     }
     setSaving(true);
     try {
-      const updated = await updateCompletionDate(caseRow.caseId, value);
+      const updated = await updateCase(caseRow.caseId, { completionDate: value });
       onSaved(updated);
       setEditing(false);
       toast.showSuccess("Completion date saved.");

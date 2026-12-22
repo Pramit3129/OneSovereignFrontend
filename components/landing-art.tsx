@@ -18,7 +18,7 @@ export const ART = {
   orange: "#F2994A",
 } as const;
 
-export type DocKind = "applications" | "pnw" | "credit" | "income" | "appraisal" | "cps";
+export type DocKind = "applications" | "pnw" | "credit" | "income" | "appraisal" | "cps" | "mortgage" | "rent" | "budget" | "builder";
 
 // The six uploads of a case, in the order case-view.tsx asks for them. The net worth statement is
 // optional, and a refinance has no purchase contract.
@@ -103,6 +103,38 @@ export function DocArt({ kind, size = 48, weight = 1.8 }: { kind: DocKind; size?
           <Ink order={2} d="M18.5 40v-7.5h6.5V40" />
           <Ink order={3} fill={PAPER} d="M34 24.5a7 7 0 1 1 0 14 7 7 0 0 1 0-14Z" />
           <Ink order={4} d="m39 36.5 4.5 4.5" />
+        </>
+      )}
+      {kind === "mortgage" && (
+        <>
+          <path className="blob" d={BLOB} fill={ART.blue} stroke="none" transform="translate(14 10) scale(.64)" />
+          <Ink fill={PAPER} d="M8 19 24 8l16 11Z" />
+          <Ink order={1} d="M12 23v12M20 23v12M28 23v12M36 23v12" />
+          <Ink order={2} d="M8 40.5h32" />
+        </>
+      )}
+      {kind === "rent" && (
+        <>
+          <path className="blob" d={BLOB} fill={ART.green} stroke="none" opacity=".3" transform="translate(-2 8) scale(.7)" />
+          <Ink fill={PAPER} d="M17 9a8.5 8.5 0 1 1 0 17 8.5 8.5 0 0 1 0-17Z" />
+          <Ink order={1} d="m23 23.5 16 16M33 33.5l4.500-4.500M37.500 38l3.500-3.500" />
+          <Ink order={2} d="M15.500 16a1.500 1.500 0 1 0 0 .100" />
+        </>
+      )}
+      {kind === "budget" && (
+        <>
+          <path className="blob" d={BLOB} fill={ART.orange} stroke="none" transform="translate(12 -3) scale(.66)" />
+          <Ink fill={PAPER} d="M10 6h28v36H10Z" />
+          <Ink order={1} d="M16 14h16M16 22h6M28 22h4M16 29h6M28 29h4" />
+          <Ink order={2} d="M16 35.500h16" />
+        </>
+      )}
+      {kind === "builder" && (
+        <>
+          <path className="blob" d={BLOB} fill={ART.yellow} stroke="none" transform="translate(2 8) scale(.72)" />
+          <Ink fill={PAPER} d="M9 31a15 15 0 0 1 30 0Z" />
+          <Ink order={1} d="M6 36.500h36" />
+          <Ink order={2} d="M20 17v-4h8v4M24 13v11" />
         </>
       )}
       {kind === "cps" && (

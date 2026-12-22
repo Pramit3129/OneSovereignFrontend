@@ -2,7 +2,7 @@
 
 import type { CSSProperties } from "react";
 
-import { ASSIGNMENT_ROLE_LABELS, formatCad, formatValuation } from "@/lib/format";
+import { ASSIGNMENT_ROLE_LABELS, formatCad, formatMoney, formatUtcDate, formatValuation } from "@/lib/format";
 import type { Application, FinancialRecord, Property } from "@/lib/types";
 
 import { ART } from "./landing-art";
@@ -163,6 +163,42 @@ export function CreditScoreFields({ applications }: { applications: Application[
   );
 }
 
+// Application form: the assets and liabilities, where it gave them.
+export function AssetFields({ applications }: { applications: Application[] }) {
+  const known = applications.filter((application) => application.totalAssets !== null || application.totalLiabilities !== null);
+  return known.map((application) => (
+    <div key={application.applicationId} className={"flex flex-col gap-1.5 px-4 py-2.5 text-sm " + ROW}>
+      <Field label={application.name + ", total assets"} value={formatCad(application.totalAssets)} />
+      <Field label="Total liabilities" value={formatCad(application.totalLiabilities)} />
+    </div>
+  ));
+}
+
+// What else an appraisal gives; only what was found is listed.
+function propertyDetails(property: Property): { label: string; value: string }[] {
+  const rows: { label: string; value: string }[] = [];
+  const money: [string, string | null][] = [
+    ["As completed", property.asCompletedValue],
+    ["Land only", property.landValue],
+    ["Monthly rent", property.monthlyRent],
+  ];
+  for (const [label, value] of money) {
+    if (value !== null) rows.push({ label, value: formatMoney(value) });
+  }
+  const other: [string, string | number | null][] = [
+    ["Appraiser", property.appraiser],
+    ["Lot size (sq ft)", property.lotSize],
+    ["Living space (sq ft)", property.livingSpace],
+    ["Year built", property.yearBuilt],
+    ["Bedrooms", property.bedrooms],
+    ["Bathrooms", property.bathrooms],
+  ];
+  for (const [label, value] of other) {
+    if (value !== null && value !== "") rows.push({ label, value: String(value) });
+  }
+  return rows;
+}
+
 // Appraisal: property addresses and the valuation ("TBC" when the report has none).
 export function AppraisalFields({ properties }: { properties: Property[] }) {
   return (
@@ -172,6 +208,9 @@ export function AppraisalFields({ properties }: { properties: Property[] }) {
           <Field label="Proposed address" value={property.proposedAddress} />
           <Field label="Legal address" value={property.legalAddress ?? "—"} />
           <Field label="Valuation" value={formatValuation(property.valuation)} />
+          {propertyDetails(property).map((row) => (
+            <Field key={row.label} label={row.label} value={row.value} />
+          ))}
         </li>
       ))}
     </ul>
@@ -182,9 +221,13 @@ export function AppraisalFields({ properties }: { properties: Property[] }) {
 export function CpsFields({
   properties,
   completionDate,
+  subjectRemovalDate,
+  companyName,
 }: {
   properties: Property[];
   completionDate: React.ReactNode;
+  subjectRemovalDate: string | null;
+  companyName: string | null;
 }) {
   return (
     <div className="flex flex-col text-sm">
@@ -192,6 +235,12 @@ export function CpsFields({
         <span className="text-[var(--color-muted)]">Completion date</span>
         {completionDate}
       </div>
+      {(subjectRemovalDate || companyName) && (
+        <div className={"flex flex-col gap-2 px-4 py-3 " + ROW}>
+          {subjectRemovalDate && <Field label="Subject removal" value={formatUtcDate(subjectRemovalDate)} />}
+          {companyName && <Field label="Buying company" value={companyName} />}
+        </div>
+      )}
       <ul className="stagger flex flex-col">
         {properties.map((property, index) => (
           <li key={property.propertyId} style={delay(index)} className={"row flex flex-col gap-2 px-4 py-3.5 " + ROW}>

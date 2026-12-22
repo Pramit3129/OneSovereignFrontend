@@ -8,12 +8,13 @@ import { createCase, errorMessage, listCases } from "@/lib/api";
 import {
   CASE_STATUS_LABELS,
   DEAL_TYPE_LABELS,
+  LOAN_TYPE_LABELS,
   PURCHASE_TYPE_LABELS,
-  TRANSACTION_TYPE_LABELS,
   dealLabels,
   formatUtcDate,
+  loanTypeFields,
 } from "@/lib/format";
-import type { Case, CaseStatus, DealType, PurchaseType, TransactionType } from "@/lib/types";
+import type { Case, CaseStatus, DealType, PurchaseType, LoanType } from "@/lib/types";
 import closingDoodle from "@/public/illustrations/doodles/closing.svg";
 import emptyDoodle from "@/public/illustrations/doodles/empty-cases.svg";
 import newCaseDoodle from "@/public/illustrations/doodles/new-case.svg";
@@ -29,7 +30,7 @@ export const ACCENTS = [ART.blue, ART.coral, ART.green, ART.yellow, ART.purple, 
 const MAX_APPLICANTS = 20;
 
 const DEAL_TYPES = Object.keys(DEAL_TYPE_LABELS) as DealType[];
-const TRANSACTION_TYPES = Object.keys(TRANSACTION_TYPE_LABELS) as TransactionType[];
+const LOAN_TYPES = Object.keys(LOAN_TYPE_LABELS) as LoanType[];
 const PURCHASE_TYPES = Object.keys(PURCHASE_TYPE_LABELS) as PurchaseType[];
 
 // The new case page: the form on the left, a live preview of the case on the right.
@@ -41,9 +42,10 @@ export function NewCaseForm() {
   const [applicants, setApplicants] = useState(1);
   // No default deal type: the broker has to choose land or house.
   const [dealType, setDealType] = useState<DealType | "">("");
-  const [transactionType, setTransactionType] = useState<TransactionType>("PURCHASE");
+  const [loanType, setLoanType] = useState<LoanType>("PURCHASE");
   const [purchaseType, setPurchaseType] = useState<PurchaseType>("INDIVIDUAL");
   const [creating, setCreating] = useState(false);
+  const { isConstruction, transactionType } = loanTypeFields(loanType);
   const nameInput = useRef<HTMLInputElement>(null);
   const dealTypeInput = useRef<HTMLSelectElement>(null);
 
@@ -65,7 +67,14 @@ export function NewCaseForm() {
 
     setCreating(true);
     try {
-      const created = await createCase({ caseName: name, noOfApplicant: applicants, dealType, transactionType, purchaseType });
+      const created = await createCase({
+        caseName: name,
+        noOfApplicant: applicants,
+        dealType,
+        transactionType,
+        purchaseType,
+        isConstruction,
+      });
       toast.showSuccess("Case created.");
       router.push("/cases/" + created.caseId);
     } catch (error) {
@@ -183,15 +192,15 @@ export function NewCaseForm() {
 
             <div className="grid gap-6 sm:grid-cols-2 sm:gap-4">
               <label className="flex flex-col gap-2 text-sm font-medium">
-                Transaction
+                Loan type
                 <select
-                  value={transactionType}
-                  onChange={(event) => setTransactionType(event.target.value as TransactionType)}
+                  value={loanType}
+                  onChange={(event) => setLoanType(event.target.value as LoanType)}
                   className="input input-lg select"
                 >
-                  {TRANSACTION_TYPES.map((value) => (
+                  {LOAN_TYPES.map((value) => (
                     <option key={value} value={value}>
-                      {TRANSACTION_TYPE_LABELS[value]}
+                      {LOAN_TYPE_LABELS[value]}
                     </option>
                   ))}
                 </select>
@@ -238,7 +247,7 @@ export function NewCaseForm() {
           <CasePreview
             name={caseName.trim()}
             applicants={applicants}
-            deal={dealType === "" ? [] : dealLabels({ dealType, transactionType, purchaseType })}
+            deal={dealType === "" ? [] : dealLabels({ dealType, transactionType, purchaseType, isConstruction })}
             refinance={transactionType === "REFINANCE"}
           />
         </div>

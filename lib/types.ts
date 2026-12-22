@@ -9,6 +9,28 @@ export type TransactionType = "PURCHASE" | "REFINANCE";
 export type PurchaseType = "INDIVIDUAL" | "ASSIGNMENT";
 export type AssignmentRole = "ASSIGNOR" | "ASSIGNEE";
 
+// The four kinds of loan: each has its own executive summary.
+export type LoanType = "PURCHASE" | "REFINANCE" | "CONSTRUCTION" | "CONSTRUCTION_REFINANCE";
+
+export type MortgagePosition = "FIRST" | "SECOND" | "OTHER";
+
+// An existing mortgage on a property. staysInPlace null: not decided yet.
+export type Mortgage = {
+  position: MortgagePosition;
+  lender: string | null;
+  balance: number | null;
+  staysInPlace: boolean | null;
+};
+
+export type BudgetLine = { item: string; cost: number };
+
+export type BuilderProject = {
+  completed: string | null;
+  type: string | null;
+  address: string | null;
+  value: number | null;
+};
+
 export type CaseStatus = "NEW" | "OLD" | "PROCESSING";
 
 export type Case = {
@@ -26,6 +48,24 @@ export type Case = {
   serviceCost: DecimalString | null;
   requestedLoanAmount: DecimalString | null;
   aiCost: DecimalString;
+  // With transactionType, this gives the loan type.
+  isConstruction: boolean;
+  mortgageType: string | null;
+  purpose: string | null;
+  useOfFunds: string | null;
+  exitStrategy: string | null;
+  companyName: string | null;
+  constructionTimeline: string | null;
+  subjectRemovalDate: string | null;
+  equityInPlace: DecimalString | null;
+  assignmentFee: DecimalString | null;
+  constructionCost: DecimalString | null;
+  // Percentages: "65" means 65%.
+  targetLtv: DecimalString | null;
+  landLtv: DecimalString | null;
+  costLtv: DecimalString | null;
+  constructionBudget: BudgetLine[];
+  builderProjects: BuilderProject[];
 };
 
 export type Application = {
@@ -37,6 +77,8 @@ export type Application = {
   // Null unless the case is an ASSIGNMENT.
   assignmentRole: AssignmentRole | null;
   caseId: string;
+  totalAssets: DecimalString | null;
+  totalLiabilities: DecimalString | null;
 };
 
 export type ApplicantRef = { applicationId: string; name: string };
@@ -60,14 +102,20 @@ export type Property = {
   // commas), or "TBC" when the report has none. Never null.
   valuation: string;
   caseId: string;
-};
-
-// One item per applicant the T1/NOA upload updated.
-export type AnnualIncomeResult = {
-  applicationId: string;
-  name: string;
-  annualIncome: DecimalString | null;
-  taxYear: number | null;
+  asCompletedValue: DecimalString | null;
+  asCompletedIncludesGst: boolean | null;
+  landValue: DecimalString | null;
+  monthlyRent: DecimalString | null;
+  appraiser: string | null;
+  tenant: string | null;
+  description: string | null;
+  // Square feet.
+  lotSize: DecimalString | null;
+  livingSpace: DecimalString | null;
+  yearBuilt: number | null;
+  bedrooms: number | null;
+  bathrooms: DecimalString | null;
+  existingMortgages: Mortgage[];
 };
 
 // GET /api/v1/executive-summary/:caseId
@@ -92,12 +140,44 @@ export type ApplicantSummary = {
   } | null;
   // Own income for INDIVIDUAL, primary + secondaries for PRIMARY, null for SECONDARY.
   combinedAnnualIncome: DecimalString | null;
+  netWorth: DecimalString | null;
+  netWorthSource: "PNW" | "APPLICATION" | null;
+};
+
+// What the backend calculates for the loan. Money and ratios are strings: "0.6694" is 66.94%.
+export type LoanFigures = {
+  loanAmount: DecimalString | null;
+  loanSource: "TARGET_LTV" | "LAND_AND_COST" | "ENTERED" | null;
+  ltvOfPurchase: DecimalString | null;
+  ltvOfValue: DecimalString | null;
+  valueBasis: "APPRAISED" | "AS_COMPLETED";
+  combinedPurchasePrice: DecimalString | null;
+  combinedAppraised: DecimalString | null;
+  combinedAsCompleted: DecimalString | null;
+  combinedLandValue: DecimalString | null;
+  totalConstructionCosts: DecimalString | null;
+  stayingMortgages: DecimalString | null;
+  combinedAnnualIncome: DecimalString | null;
+  combinedMonthlyRent: DecimalString | null;
+  combinedYearlyRent: DecimalString | null;
+  // What would complete the loan and LTV, in plain words.
+  missing: string[];
+};
+
+export type SummaryProperty = Property & {
+  // Refinance with a target LTV only.
+  loanAmount: DecimalString | null;
+  age: number | null;
+  yearlyRent: DecimalString | null;
+  asCompletedExGst: DecimalString | null;
 };
 
 export type ExecutiveSummary = {
   case: Case;
   applicants: ApplicantSummary[];
-  properties: Property[];
+  properties: SummaryProperty[];
+  template: LoanType;
+  figures: LoanFigures;
 };
 
 export type NewCase = {
@@ -107,12 +187,19 @@ export type NewCase = {
   dealType: DealType;
   transactionType: TransactionType;
   purchaseType: PurchaseType;
+  isConstruction: boolean;
 };
 
 export type ApplicationUpdate = {
   annualIncome?: number;
   taxYear?: number;
+  totalAssets?: number | null;
+  totalLiabilities?: number | null;
 };
+
+// PATCH bodies: only the fields that changed. Money and percentages are numbers, null clears.
+export type CaseUpdate = Record<string, unknown>;
+export type PropertyUpdate = Record<string, unknown>;
 
 // Broker login and the borrower requests (what the chatbot collected).
 
@@ -183,3 +270,76 @@ export type Intake = {
 };
 
 export type ApproveResult = { intake: Intake; applied: string[] };
+
+// Stored documents, the pipeline that reads them, and notifications.
+
+// What a document is for, not its file format. CONSENT and OTHER are never read.
+export type DocumentType =
+  | "APPLICATION"
+  | "CREDIT_BUREAU"
+  | "ANNUAL_INCOME"
+  | "NET_WORTH"
+  | "APPRAISAL"
+  | "PURCHASE_CONTRACT"
+  | "MORTGAGE_STATEMENT"
+  | "RENT_SCHEDULE"
+  | "CONSTRUCTION_BUDGET"
+  | "BUILDER_BIO"
+  | "CONSENT"
+  | "OTHER";
+
+export type CaseDocument = {
+  documentId: string;
+  caseId: string;
+  type: DocumentType;
+  filename: string;
+  mimeType: string;
+  sizeBytes: number;
+  uploadedBy: "BORROWER" | "BROKER";
+  uploadedAt: string;
+};
+
+export type DocumentRequest = { type: DocumentType; required: boolean };
+
+export type StepStatus = "RUNNING" | "DONE" | "FAILED";
+
+export type PipelineStep = {
+  type: DocumentType;
+  // Null: never run.
+  status: StepStatus | null;
+  error: string | null;
+  // Says what kind of failure `error` is. Null on steps saved before codes existed.
+  errorCode: string | null;
+  finishedAt: string | null;
+  // Has documents that have not all been read successfully.
+  needsRun: boolean;
+};
+
+export type PipelineMode = "pending" | "all" | "one";
+
+export type CaseDocuments = {
+  caseId: string;
+  // Null: the broker made this case.
+  borrower: { firstName: string; lastName: string; email: string | null } | null;
+  decision: IntakeDecision | null;
+  consent: CaseDocument | null;
+  requests: DocumentRequest[];
+  requestsSaved: boolean;
+  documents: CaseDocument[];
+  steps: PipelineStep[];
+  running: boolean;
+};
+
+export type DocumentPreview = { url: string; mimeType: string; filename: string };
+
+export type Notification = {
+  notificationId: string;
+  caseId: string;
+  caseName: string;
+  kind: "CONSENT_UPLOADED" | "DOCUMENT_UPLOADED" | "REQUIRED_DOCUMENTS_READY" | "PIPELINE_FINISHED";
+  message: string;
+  readAt: string | null;
+  createdAt: string;
+};
+
+export type Notifications = { unread: number; items: Notification[] };

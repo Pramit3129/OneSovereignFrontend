@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 
-import { approveIntake, errorMessage, getIntake, rejectIntake } from "@/lib/api";
+import { approveIntake, BORROWER_URL, errorMessage, getIntake, rejectIntake } from "@/lib/api";
 import {
   CASE_STATUS_LABELS,
   DECISION_LABELS,
@@ -29,6 +29,7 @@ import decideNo from "@/public/illustrations/request/decide-no.svg";
 import decideNone from "@/public/illustrations/request/decide-none.svg";
 import decideShort from "@/public/illustrations/request/decide-short.svg";
 
+import { CopyLink } from "./copy-link";
 import { Arrow } from "./motion";
 import { useToast } from "./toast-provider";
 
@@ -794,6 +795,13 @@ function DecidedPanel({ intake, tone, applied }: { intake: Intake; tone: Tone; a
             ) : (
               <p className="mt-1 text-[13px] text-[var(--color-muted)]">No empty case fields needed a value.</p>
             )}
+          </div>
+        )}
+
+        {approved && (
+          <div className="mt-4 border-t border-[var(--color-frame)] pt-4">
+            <CopyLink label="Consent link" url={BORROWER_URL + "/cases/" + intake.caseId + "/consent"} />
+            <p className="mt-2 text-[13px] leading-5 text-[var(--color-muted)]">The borrower signs the consent first. Send them this link.</p>
           </div>
         )}
 
