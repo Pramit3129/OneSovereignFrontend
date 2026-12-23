@@ -167,7 +167,13 @@ export function DealDetails({ caseRow, properties, applications, onCaseSaved, on
         )}
       </fieldset>
 
-      <div className="frame sticky bottom-3 z-20 flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 shadow-[var(--shadow-float)]">
+      {/* At rest the bar closes the form; with unsaved changes it floats at the bottom of the screen. */}
+      <div
+        className={
+          "frame z-20 flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 " +
+          (changed > 0 ? "sticky bottom-3 shadow-[var(--shadow-float)]" : "")
+        }
+      >
         <button type="submit" disabled={saving || changed === 0} className="btn btn-primary btn-sm">
           {saving ? "Saving…" : "Save changes"}
         </button>

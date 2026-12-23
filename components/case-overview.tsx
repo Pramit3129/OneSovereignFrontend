@@ -2,6 +2,7 @@
 
 import type { CSSProperties } from "react";
 
+import { sectionClick } from "./case-sections";
 import type { DocState } from "./document-block";
 import { LockIcon } from "./document-block";
 import { ART, DocArt, type DocKind } from "./landing-art";
@@ -25,12 +26,21 @@ export type OverviewRow = {
 };
 
 // The case at a glance: one line per document with what was read from it, like the hero mockup.
-export function DocumentsOverview({ rows }: { rows: OverviewRow[] }) {
+// A row opens its document: in place through onOpen when the page has sections, else by scrolling.
+export function DocumentsOverview({
+  rows,
+  onOpen,
+  className = "",
+}: {
+  rows: OverviewRow[];
+  onOpen?: (id: string) => void;
+  className?: string;
+}) {
   const required = rows.filter((row) => !row.optional);
   const read = required.filter((row) => row.state === "done").length;
 
   return (
-    <section aria-labelledby="overview-title" className="mt-12">
+    <section aria-labelledby="overview-title" className={className}>
       <div className="flex items-baseline justify-between gap-4">
         <h2 id="overview-title" className="text-[15px] font-semibold">
           Documents
@@ -46,7 +56,7 @@ export function DocumentsOverview({ rows }: { rows: OverviewRow[] }) {
       <ul className="stagger mt-2">
         {rows.map((row, index) => (
           <li key={row.id} style={{ "--i": index } as CSSProperties}>
-            <a href={"#" + row.id} onClick={jumpTo(row.id)} data-state={row.state} className="overview-row group -mx-3 flex h-12 items-center gap-3.5 rounded-[10px] px-3">
+            <a href={"#" + row.id} onClick={onOpen ? sectionClick(row.id, onOpen) : jumpTo(row.id)} data-state={row.state} className="overview-row group -mx-3 flex h-12 items-center gap-3.5 rounded-[10px] px-3">
               <span className="overview-icon flex w-7 shrink-0 justify-center">
                 <DocArt kind={row.kind} size={26} weight={2.2} />
               </span>
@@ -134,28 +144,29 @@ export type KeyFigure = {
 };
 
 // The numbers a broker asks for first (four for a purchase, three for a refinance). Each counts up the first time it scrolls into view.
-export function KeyFigures({ figures }: { figures: KeyFigure[] }) {
+export function KeyFigures({ figures, className = "" }: { figures: KeyFigure[]; className?: string }) {
   const [ref, inView] = useInView<HTMLDListElement>();
 
   return (
     <dl
       ref={ref}
       className={
-        "mt-6 grid grid-cols-2 gap-x-6 gap-y-6 rounded-[16px] bg-[var(--color-warm-2)] p-5 sm:p-6 " +
-        (figures.length === 3 ? "sm:grid-cols-3" : "sm:grid-cols-4")
+        "grid grid-cols-2 gap-x-6 gap-y-6 rounded-[16px] bg-[var(--color-warm-2)] p-5 sm:p-6 " +
+        (figures.length === 3 ? "sm:grid-cols-3 " : "sm:grid-cols-4 ") +
+        className
       }
     >
       {figures.map((figure, index) => (
         <div key={figure.label} className="min-w-0">
           <dt className="truncate text-[13px] text-[var(--color-muted)]">{figure.label}</dt>
-          <dd className="mt-1 truncate text-[22px] leading-tight font-semibold tracking-[-0.02em] tabular-nums sm:text-[24px]">
+          <dd className="mt-1 truncate text-[20px] leading-tight font-semibold tracking-[-0.02em] tabular-nums sm:text-[22px] xl:text-[24px]">
             {figure.value === null ? (
               <span className="text-[#d3d1cd]">—</span>
             ) : (
               <CountUp key={figure.value} to={figure.value} active={inView} delay={index * 120} />
             )}
           </dd>
-          <dd className="mt-1 truncate text-xs text-[var(--color-faint)]">{figure.note}</dd>
+          <dd className="mt-1 text-xs leading-4 text-[var(--color-faint)]">{figure.note}</dd>
         </div>
       ))}
     </dl>

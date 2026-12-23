@@ -34,6 +34,9 @@ type Props = {
   summary?: string;
   // "Expand all" / "Collapse all": each new `n` sets every block open or closed.
   bulk?: { open: boolean; n: number };
+  // Open on first view. Defaults to open while the block wants files; the page passes true only for
+  // the next document to upload, so one block asks for attention at a time.
+  initiallyOpen?: boolean;
   // The fields extracted from this document, when there are any.
   children?: React.ReactNode;
 };
@@ -55,6 +58,7 @@ export function DocumentBlock({
   emptyText,
   summary,
   bulk,
+  initiallyOpen,
   children,
 }: Props) {
   const inputId = useId();
@@ -69,8 +73,8 @@ export function DocumentBlock({
   const canTakeFiles = !locked && !busy;
   const state: DocState = busy ? "busy" : locked ? "locked" : done ? "done" : "todo";
 
-  // Folding. Until the reader toggles a block, it follows the case: open while it wants files or is
-  // being read, folded once done or while it waits for an earlier step. Their toggle then sticks.
+  // Folding. Until the reader toggles a block, it follows the case: open when it is the next one to
+  // upload or is being read, folded otherwise. Their toggle then sticks.
   const [chosen, setChosen] = useState<boolean | null>(null);
   const [bulkSeen, setBulkSeen] = useState(bulk?.n ?? 0);
   if (bulk && bulk.n !== bulkSeen) {
@@ -78,9 +82,9 @@ export function DocumentBlock({
     setChosen(bulk.open);
   }
   // Files in hand, a drag over the block or a running read always show the body.
-  const open = files.length > 0 || dragging || busy || (chosen ?? state === "todo");
+  const open = files.length > 0 || dragging || busy || (chosen ?? initiallyOpen ?? state === "todo");
 
-  // Jumping here from the overview or the sidebar unfolds the block first (see jumpTo).
+  // Jumping here from the overview unfolds the block first (see glideTo).
   useEffect(() => {
     const article = articleRef.current;
     if (!article) return;
@@ -179,7 +183,7 @@ export function DocumentBlock({
       data-locked={locked}
       data-open={open}
       aria-labelledby={id + "-title"}
-      className="doc-block -mx-4 scroll-mt-28 px-4 py-6 sm:-mx-5 sm:px-5"
+      className="doc-block -mx-3 scroll-mt-28 px-3 py-4 sm:-mx-4 sm:px-4"
       {...dropHandlers}
     >
       <input
@@ -197,12 +201,12 @@ export function DocumentBlock({
 
       {/* The whole header row toggles: the title's button stretches over it (an accordion header). */}
       <div className="doc-head relative flex items-start gap-4">
-        <span className="doc-tile flex h-12 w-12 shrink-0 items-center justify-center rounded-[14px] bg-[var(--color-warm)]">
-          <DocArt kind={kind} size={32} weight={2} />
+        <span className="doc-tile flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px] bg-[var(--color-warm)]">
+          <DocArt kind={kind} size={26} weight={2} />
         </span>
-        <div className="min-w-0 flex-1 pt-0.5">
+        <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-            <h3 id={id + "-title"} className="text-[17px] font-medium tracking-[-0.01em]">
+            <h3 id={id + "-title"} className="text-[15px] font-medium">
               <button
                 type="button"
                 aria-expanded={open}
@@ -216,11 +220,11 @@ export function DocumentBlock({
             <StatusChip state={state} selected={files.length} unread={unread} />
             {optional && state !== "done" && files.length === 0 && <span className="chip chip-muted">Optional</span>}
           </div>
-          <p className="mt-1 max-w-xl truncate text-sm leading-5 text-[var(--color-muted)] sm:whitespace-normal">{subline}</p>
+          <p className={"mt-0.5 max-w-xl truncate text-[13px] leading-5 text-[var(--color-muted)] " + (open ? "sm:whitespace-normal" : "")}>{subline}</p>
         </div>
         <span
           aria-hidden="true"
-          className="doc-chevron mt-2.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[var(--color-faint)]"
+          className="doc-chevron mt-1.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[var(--color-faint)]"
         >
           <svg viewBox="0 0 16 16" width="14" height="14" fill="none">
             <path d="M4 6l4 4 4-4" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
@@ -230,7 +234,7 @@ export function DocumentBlock({
 
       <div id={bodyId} role="region" aria-labelledby={id + "-title"} className="fold" data-open={open}>
         <div className="fold-inner">
-          <div className="flex flex-col gap-4 pt-5 sm:pl-16">
+          <div className="flex flex-col gap-3 pt-4 sm:pl-14">
             {hasTopRow && (
               <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
                 <div className="min-w-0">
@@ -255,21 +259,23 @@ export function DocumentBlock({
                 type="button"
                 onClick={openPicker}
                 aria-label={"Choose " + title + " files to upload"}
-                className="dropzone flex flex-col items-center justify-center gap-2.5 px-4 py-8 text-center text-sm"
+                className="dropzone flex items-center gap-3.5 px-4 py-3.5 text-left text-sm"
               >
-                <span className="upload-orb flex h-10 w-10 items-center justify-center rounded-full bg-[var(--color-warm)] text-[var(--color-ink-2)]">
-                  <UploadIcon size={18} />
+                <span className="upload-orb flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--color-warm)] text-[var(--color-ink-2)]">
+                  <UploadIcon size={16} />
                 </span>
-                <span className="text-[var(--color-ink-2)]">
-                  {dragging ? (
-                    "Release to add the files"
-                  ) : (
-                    <>
-                      Drop files here, or <span className="link font-medium">browse</span>
-                    </>
-                  )}
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[var(--color-ink-2)]">
+                    {dragging ? (
+                      "Release to add the files"
+                    ) : (
+                      <>
+                        Drop files here, or <span className="link font-medium">browse</span>
+                      </>
+                    )}
+                  </span>
+                  <span className="mt-0.5 block text-xs text-[var(--color-faint)]">PDF, PNG or JPG · up to 20 files, 20 MB each</span>
                 </span>
-                <span className="text-xs text-[var(--color-faint)]">PDF, PNG or JPG · up to 20 files, 20 MB each</span>
               </button>
             )}
             {showAddMore && dragging && (
@@ -289,7 +295,7 @@ export function DocumentBlock({
             )}
             {busy && <Reading count={files.length} />}
 
-            {showDropzone && emptyText && !children && <p className="-mt-1 text-xs text-[var(--color-faint)]">{emptyText}</p>}
+            {showDropzone && emptyText && !children && <p className="text-xs text-[var(--color-faint)]">{emptyText}</p>}
             {children}
           </div>
         </div>

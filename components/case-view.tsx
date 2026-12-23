@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useEffect, useLayoutEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import {
   ApiError,
@@ -32,8 +32,22 @@ import emptyDoodle from "@/public/illustrations/doodles/empty-cases.svg";
 import readerDoodle from "@/public/illustrations/doodles/hero-reader.svg";
 
 import { BorrowerPanel } from "./borrower-panel";
-import { CaseSidebar, CaseStrip, type OutlineItem } from "./case-outline";
+import { CaseSidebar } from "./case-outline";
 import { CaseStatus, DocumentsOverview, type KeyFigure, KeyFigures, type OverviewRow } from "./case-overview";
+import {
+  type CaseSectionId,
+  goToSection,
+  orderLinks,
+  SECTION_LABELS,
+  sectionClick,
+  SectionHeader,
+  type SectionLink,
+  sectionOf,
+  SectionStrip,
+  type SubLink,
+  useLocationHash,
+  useSectionOrder,
+} from "./case-sections";
 import { CompletionDateField } from "./completion-date-field";
 import { DealDetails } from "./deal/deal-details";
 import { LoanFigures } from "./deal/loan-figures";
@@ -46,7 +60,7 @@ import { type CaseValues, ExtractedValues } from "./extracted-values";
 import { type DocKind, Doodle } from "./landing-art";
 import { hasLoanValues } from "./loan-extracted-values";
 import { LoanTypeSelect } from "./loan-type-select";
-import { Arrow, Reveal } from "./motion";
+import { Arrow, glideTo } from "./motion";
 import { PreviewDialog } from "./preview-dialog";
 import { useToast } from "./toast-provider";
 import { useCaseDocuments } from "./use-case-documents";
@@ -103,6 +117,41 @@ export function CaseView() {
 
   const documents = useCaseDocuments(caseId, handleRunFinished);
   const { summary, error: summaryError } = useSummary(caseId, caseRow, properties, applications);
+
+  // The open section lives in the URL hash. Waits for the documents too, like the page below.
+  const hash = useLocationHash();
+  // The broker's own order of the sections (the sidebar sorts by it too).
+  const sectionOrder = useSectionOrder();
+  const ready = !!caseRow && (!!documents.data || !!documents.loadError);
+  const shownHash = useRef<string | null>(null);
+
+  // A new section starts at its top; "#doc-credit" glides to that block and unfolds it. The first
+  // render keeps the browser's own scroll position, except when it opens a block.
+  useEffect(() => {
+    if (!ready) return;
+    const previous = shownHash.current;
+    if (previous === hash) return;
+    shownHash.current = hash;
+    if (hash.startsWith("doc-")) {
+      requestAnimationFrame(() => glideTo(hash));
+    } else if (previous !== null) {
+      window.scrollTo({ top: 0 });
+    }
+  }, [hash, ready]);
+
+  // Opens a section or a document block. The open one again just returns to its top; the open
+  // block again glides back to it.
+  function navigate(target: string) {
+    if (target === hash && target.startsWith("doc-")) {
+      glideTo(target);
+      return;
+    }
+    if (target === hash || (target === "overview" && hash === "")) {
+      window.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+      return;
+    }
+    goToSection(target);
+  }
 
   // Next.js hides a left page instead of unmounting it: a modal must not stay open in it.
   useLayoutEffect(() => () => setPreviewId(null), []);
@@ -210,7 +259,7 @@ export function CaseView() {
   }
 
   // Waits for the documents too: without them a placeholder applicant would look read for a moment.
-  if (!caseRow || (!documents.data && !documents.loadError)) {
+  if (!caseRow || !ready) {
     return (
       <Shell sidebar={<CaseSidebar caseId={caseId} />}>
         <div className="flex flex-col gap-5" aria-label="Loading case">
@@ -291,7 +340,7 @@ export function CaseView() {
   }
 
   // In the order the backend guide lists the uploads.
-  const outline: OutlineItem[] = [
+  const outline: DocRow[] = [
     { id: "doc-applications", label: "Mortgage applications", short: "Applications", step: 1, state: stateOf("APPLICATION", applicationsDone) },
     { id: "doc-credit", label: "Credit bureau", short: "Credit", step: 2, state: stateOf("CREDIT_BUREAU", creditDone, step2Hint) },
     { id: "doc-income", label: "T1 / NOA", short: "T1 / NOA", step: 2, state: stateOf("ANNUAL_INCOME", incomeDone, step2Hint) },
@@ -498,26 +547,102 @@ export function CaseView() {
   // Looked up by id on every render, so a move or delete shows in the open preview.
   const previewItem = data?.documents.find((item) => item.documentId === previewId);
 
-  return (
-    <Shell sidebar={<CaseSidebar caseId={caseRow.caseId} caseName={caseRow.caseName} items={outline} />}>
-      <div>
-        <header className="rise-in">
-          <nav aria-label="Breadcrumb" className="flex items-center gap-1 text-sm text-[var(--color-muted)]">
-            <Link href="/cases" className="nav-link -ml-2.5">
-              Cases
-            </Link>
-            <span className="text-[var(--color-faint)]" aria-hidden="true">
-              /
-            </span>
-            <span className="truncate px-1.5 text-[var(--color-ink-2)]">{caseRow.caseName}</span>
-          </nav>
+  // The sections of this case. The borrower's only exists when the case came from the chatbot.
+  const hasBorrower = !!data?.borrower;
+  const available: CaseSectionId[] = ["overview", "documents", "files", ...(hasBorrower ? (["borrower"] as const) : []), "deal"];
+  const { section, target } = sectionOf(hash, available);
+  const fileCount = data ? data.documents.filter((item) => item.type !== "CONSENT").length : 0;
+  const failedStep = !!data?.steps.some((step) => step.status === "FAILED");
+  const waitingStep = !!data && !data.running && data.steps.some((step) => step.needsRun);
+  const allRead = documentsDone === documentsTotal;
+  // The documents listed under "Documents" in the sidebar: every document of the case, required or
+  // optional, whatever the borrower is asked for. Its count is over that whole list, so it reads
+  // "0/7" beside seven documents; the case's own readiness still counts the required ones only.
+  const documentLinks: SubLink[] = outline.map((item) => ({ id: item.id, label: item.label, state: item.state, optional: item.optional }));
+  const listedDone = outline.filter((item) => item.state === "done").length;
+  const links: SectionLink[] = [
+    { id: "overview", label: SECTION_LABELS.overview },
+    {
+      id: "documents",
+      label: SECTION_LABELS.documents,
+      hint: `${listedDone}/${outline.length}`,
+      complete: listedDone === outline.length,
+      children: documentLinks,
+    },
+    {
+      id: "files",
+      label: SECTION_LABELS.files,
+      hint: fileCount > 0 ? String(fileCount) : undefined,
+      attention: failedStep ? "A file could not be read" : waitingStep ? "Files waiting to be read" : undefined,
+    },
+    ...(hasBorrower
+      ? [{ id: "borrower" as const, label: SECTION_LABELS.borrower, attention: data?.consent ? undefined : "Waiting for consent" }]
+      : []),
+    { id: "deal", label: SECTION_LABELS.deal },
+    { id: "summary", label: SECTION_LABELS.summary, disabled: !hasApplicants },
+  ];
+  const base = "/cases/" + caseRow.caseId;
+  function hrefFor(id: SectionLink["id"]) {
+    if (id === "summary") return summaryHref;
+    return id === "overview" ? base : base + "#" + id;
+  }
 
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-4">
-            <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
-              <h1 className="case-title min-w-0 break-words">{caseRow.caseName}</h1>
-              <CaseStatus read={documentsDone} total={documentsTotal} busy={anyUploadRunning} />
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
+  const documentsError = documents.loadError && !data && (
+    <p className="card mt-8 flex flex-wrap items-center gap-3 px-4 py-3 text-sm text-[#b3261e]">
+      <span className="min-w-0 flex-1">Stored documents could not be loaded: {documents.loadError}</span>
+      <button type="button" onClick={documents.refresh} className="btn btn-secondary btn-sm">
+        Try again
+      </button>
+    </p>
+  );
+
+  return (
+    <Shell
+      sidebar={
+        <CaseSidebar
+          caseId={caseRow.caseId}
+          caseName={caseRow.caseName}
+          links={links}
+          active={section}
+          activeDocument={section === "documents" ? target : null}
+          progress={{ done: documentsDone, total: documentsTotal }}
+          onNavigate={navigate}
+        />
+      }
+      strip={<SectionStrip links={orderLinks(links, sectionOrder)} active={section} hrefFor={hrefFor} onNavigate={navigate} />}
+      topbar={
+        <CaseTopBar
+          caseName={caseRow.caseName}
+          section={section === "overview" ? null : SECTION_LABELS[section]}
+          overviewHref={base}
+          onOverview={sectionClick("overview", navigate)}
+        >
+          {/* Phones keep the bar for the breadcrumb and the summary. */}
+          <span className="hidden sm:contents">
+            <CaseStatus read={documentsDone} total={documentsTotal} busy={anyUploadRunning} />
+          </span>
+          <Link
+            href={summaryHref}
+            aria-disabled={!hasApplicants}
+            tabIndex={hasApplicants ? undefined : -1}
+            className={"btn btn-primary btn-sm group " + (hasApplicants ? "" : "pointer-events-none opacity-35")}
+          >
+            <SummaryIcon />
+            <span className="hidden sm:inline">View summary</span>
+            <span className="sm:hidden">Summary</span>
+          </Link>
+        </CaseTopBar>
+      }
+    >
+      {/* Every section stays mounted, so picked files and unsaved deal values survive a switch. */}
+      <div hidden={section !== "overview"} className="section-in">
+        <header>
+          <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-4">
+            <h1 className="case-title min-w-0 break-words">{caseRow.caseName}</h1>
+            <div className="flex items-center gap-2 pt-1.5">
+              <span className="sm:hidden">
+                <CaseStatus read={documentsDone} total={documentsTotal} busy={anyUploadRunning} />
+              </span>
               <DeleteCaseButton
                 caseId={caseRow.caseId}
                 caseName={caseRow.caseName}
@@ -525,18 +650,6 @@ export function CaseView() {
                 propertyCount={properties.length}
                 disabled={anyUploadRunning || deletingApplicants}
               />
-              <Link
-                href={summaryHref}
-                aria-disabled={!hasApplicants}
-                tabIndex={hasApplicants ? undefined : -1}
-                className={"btn btn-primary group " + (hasApplicants ? "" : "pointer-events-none opacity-35")}
-              >
-                <SummaryIcon />
-                View summary
-              </Link>
-              <a href="#deal-details" className="btn btn-secondary">
-                Deal details
-              </a>
             </div>
           </div>
 
@@ -592,236 +705,252 @@ export function CaseView() {
           </dl>
         </header>
 
-        <DocumentsOverview rows={overview} />
-        <KeyFigures figures={figures} />
+        <KeyFigures figures={figures} className="mt-10" />
+        <DocumentsOverview rows={overview} onOpen={navigate} className="mt-12" />
 
-        {documents.loadError && !data && (
-          <p className="card mt-12 flex flex-wrap items-center gap-3 px-4 py-3 text-sm text-[#b3261e]">
-            <span className="min-w-0 flex-1">Stored documents could not be loaded: {documents.loadError}</span>
-            <button type="button" onClick={documents.refresh} className="btn btn-secondary btn-sm">
-              Try again
-            </button>
-          </p>
-        )}
-        {data && (
-          <>
-            {data.borrower && (
-              <>
-                <BorrowerPanel data={data} onPreview={setPreviewId} />
-                <DocumentRequests data={data} onSave={documents.saveRequests} />
-              </>
-            )}
-            <DocumentsBoard documents={documents} data={data} onPreview={setPreviewId} />
-          </>
-        )}
-        {data && previewItem && (
-          <PreviewDialog
-            key={previewItem.documentId}
-            item={previewItem}
-            data={data}
-            values={extracted}
-            onMove={documents.move}
-            onClose={() => setPreviewId(null)}
-          />
-        )}
-
-        <div className="mt-20 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
-          <div>
-            <h2 className="text-[26px] leading-tight font-medium tracking-[-0.025em]">Upload and review</h2>
-            <p className="mt-1.5 text-sm text-[var(--color-muted)]">
-              Drop files on a document to add and read them. Earlier files are kept and read together. Click a document to fold it.
+        <section
+          aria-labelledby="summary-cta-title"
+          className="mt-12 flex flex-col gap-5 rounded-[16px] border border-[var(--color-frame)] p-5 sm:flex-row sm:items-center sm:p-6"
+        >
+          <div className="doodle-hover w-20 shrink-0">
+            <Doodle src={allRead ? closingDoodle : readerDoodle} />
+          </div>
+          <div className="min-w-0 flex-1">
+            <p className="eyebrow">Executive summary</p>
+            <h2 id="summary-cta-title" className="mt-1 text-[17px] font-semibold tracking-[-0.01em]">
+              {allRead
+                ? hasPnw
+                  ? "All documents are read."
+                  : "All required documents are read."
+                : `${documentsDone} of ${documentsTotal} required documents read.`}
+            </h2>
+            <p className="mt-1 text-sm text-[var(--color-muted)]">
+              {hasApplicants
+                ? "Every extracted field on one page, ready to download as a PDF."
+                : "Upload the applications to build the summary."}
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() => setBulk((current) => ({ open: !current.open, n: current.n + 1 }))}
-            className="btn btn-secondary btn-sm"
+          <Link
+            href={summaryHref}
+            aria-disabled={!hasApplicants}
+            tabIndex={hasApplicants ? undefined : -1}
+            className={"btn btn-primary group shrink-0 self-start sm:self-center " + (hasApplicants ? "" : "pointer-events-none opacity-35")}
           >
-            <svg viewBox="0 0 16 16" width="13" height="13" fill="none" aria-hidden="true">
-              {bulk.open ? (
-                <path d="M5 3.5 8 6.5l3-3M5 12.5l3-3 3 3" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-              ) : (
-                <path d="M5 6 8 3l3 3M5 10l3 3 3-3" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-              )}
-            </svg>
-            {bulk.open ? "Collapse all" : "Expand all"}
-          </button>
-        </div>
+            View summary <Arrow />
+          </Link>
+        </section>
+      </div>
 
-        <CaseStrip items={outline} />
+      <div hidden={section !== "documents"} className="section-in">
+        <SectionHeader
+          id="documents-title"
+          title="Documents"
+          description="Drop files on a document to add and read them. Earlier files are kept and read together. Open a document to see what was read."
+          actions={
+            <button
+              type="button"
+              onClick={() => setBulk((current) => ({ open: !current.open, n: current.n + 1 }))}
+              className="btn btn-secondary btn-sm"
+            >
+              <svg viewBox="0 0 16 16" width="13" height="13" fill="none" aria-hidden="true">
+                {bulk.open ? (
+                  <path d="M5 3.5 8 6.5l3-3M5 12.5l3-3 3 3" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+                ) : (
+                  <path d="M5 6 8 3l3 3M5 10l3 3 3-3" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+                )}
+              </svg>
+              {bulk.open ? "Collapse all" : "Expand all"}
+            </button>
+          }
+        />
+        {documentsError}
 
         <StepLabel number={1} done={applicationsDone} text="Who is applying. Everything else is matched to these names." />
-        <Reveal>
-          <DocumentBlock
-            id="doc-applications"
-            summary={values["doc-applications"].value}
-            bulk={bulk}
-            kind="applications"
-            title="Mortgage applications"
-            description={`Reads the applicant names${isAssignment ? ", and who is the assignor and the assignee" : ""}. Expects ${caseRow.noOfApplicant} applicant${caseRow.noOfApplicant === 1 ? "" : "s"}; a spouse only named on the form is left out.`}
-            done={applicationsDone}
-            unread={hasStored("APPLICATION")}
-            busy={isBusy("APPLICATION")}
-            onUpload={(files, onStored) => uploadAndRead("APPLICATION", files, onStored)}
-            onInvalid={toast.showError}
-            emptyText="Applicant names appear here after the upload."
-            action={
-              hasApplicants && (
-                <DeleteApplicants
-                  count={applications.length}
-                  deleting={deletingApplicants}
-                  disabled={anyUploadRunning}
-                  onConfirm={handleDeleteApplicants}
-                />
-              )
-            }
-          >
-            {hasApplicants && <ExtractedValues type="APPLICATION" values={extracted} />}
-          </DocumentBlock>
-        </Reveal>
+        <DocumentBlock
+          id="doc-applications"
+          summary={values["doc-applications"].value}
+          bulk={bulk}
+          initiallyOpen={nextId === "doc-applications"}
+          kind="applications"
+          title="Mortgage applications"
+          description={`Reads the applicant names${isAssignment ? ", and who is the assignor and the assignee" : ""}. Expects ${caseRow.noOfApplicant} applicant${caseRow.noOfApplicant === 1 ? "" : "s"}; a spouse only named on the form is left out.`}
+          done={applicationsDone}
+          unread={hasStored("APPLICATION")}
+          busy={isBusy("APPLICATION")}
+          onUpload={(files, onStored) => uploadAndRead("APPLICATION", files, onStored)}
+          onInvalid={toast.showError}
+          emptyText="Applicant names appear here after the upload."
+          action={
+            hasApplicants && (
+              <DeleteApplicants
+                count={applications.length}
+                deleting={deletingApplicants}
+                disabled={anyUploadRunning}
+                onConfirm={handleDeleteApplicants}
+              />
+            )
+          }
+        >
+          {hasApplicants && <ExtractedValues type="APPLICATION" values={extracted} />}
+        </DocumentBlock>
 
         <StepLabel
           number={2}
           done={step2Count === step2Required.length}
           text={`Credit, income, net worth and property, in any order. ${step2Count} of ${step2Required.length} done; net worth is optional.`}
         />
-        <div className="divide-y divide-[var(--color-line)]">
-          <Reveal>
-            <DocumentBlock
-              id="doc-credit"
-              summary={values["doc-credit"].value}
-              bulk={bulk}
-              kind="credit"
-              title="Credit bureau"
-              description="Reads each applicant's credit score (Equifax, TransUnion)."
-              done={creditDone}
-              lockedHint={step2Hint}
-              unread={hasStored("CREDIT_BUREAU")}
-              busy={isBusy("CREDIT_BUREAU")}
-              onUpload={(files, onStored) => uploadAndRead("CREDIT_BUREAU", files, onStored)}
-              onInvalid={toast.showError}
-              emptyText="Credit scores appear here after the upload."
-            >
-              {creditDone && <ExtractedValues type="CREDIT_BUREAU" values={extracted} />}
-            </DocumentBlock>
-          </Reveal>
+        <div className="doc-list">
+          <DocumentBlock
+            id="doc-credit"
+            summary={values["doc-credit"].value}
+            bulk={bulk}
+            initiallyOpen={nextId === "doc-credit"}
+            kind="credit"
+            title="Credit bureau"
+            description="Reads each applicant's credit score (Equifax, TransUnion)."
+            done={creditDone}
+            lockedHint={step2Hint}
+            unread={hasStored("CREDIT_BUREAU")}
+            busy={isBusy("CREDIT_BUREAU")}
+            onUpload={(files, onStored) => uploadAndRead("CREDIT_BUREAU", files, onStored)}
+            onInvalid={toast.showError}
+            emptyText="Credit scores appear here after the upload."
+          >
+            {creditDone && <ExtractedValues type="CREDIT_BUREAU" values={extracted} />}
+          </DocumentBlock>
 
-          <Reveal>
-            <DocumentBlock
-              id="doc-income"
-              summary={values["doc-income"].value}
-              bulk={bulk}
-              kind="income"
-              title="T1 / NOA"
-              description="Reads line 15000 total income. Newest tax year wins; an NOA wins over a T1 for the same year."
-              done={incomeDone}
-              lockedHint={step2Hint}
-              unread={hasStored("ANNUAL_INCOME")}
-              busy={isBusy("ANNUAL_INCOME")}
-              onUpload={(files, onStored) => uploadAndRead("ANNUAL_INCOME", files, onStored)}
-              onInvalid={toast.showError}
-              emptyText="Annual income and tax year appear here after the upload."
-            >
-              {hasApplicants && <ExtractedValues type="ANNUAL_INCOME" values={extracted} />}
-            </DocumentBlock>
-          </Reveal>
+          <DocumentBlock
+            id="doc-income"
+            summary={values["doc-income"].value}
+            bulk={bulk}
+            initiallyOpen={nextId === "doc-income"}
+            kind="income"
+            title="T1 / NOA"
+            description="Reads line 15000 total income. Newest tax year wins; an NOA wins over a T1 for the same year."
+            done={incomeDone}
+            lockedHint={step2Hint}
+            unread={hasStored("ANNUAL_INCOME")}
+            busy={isBusy("ANNUAL_INCOME")}
+            onUpload={(files, onStored) => uploadAndRead("ANNUAL_INCOME", files, onStored)}
+            onInvalid={toast.showError}
+            emptyText="Annual income and tax year appear here after the upload."
+          >
+            {hasApplicants && <ExtractedValues type="ANNUAL_INCOME" values={extracted} />}
+          </DocumentBlock>
 
-          <Reveal>
-            <DocumentBlock
-              id="doc-pnw"
-              summary={values["doc-pnw"].value}
-              bulk={bulk}
-              kind="pnw"
-              title="Personal net worth"
-              optional
-              description="Reads each statement's net worth, if the borrower provides one."
-              done={hasPnw}
-              lockedHint={step2Hint}
-              unread={hasStored("NET_WORTH")}
-              busy={isBusy("NET_WORTH")}
-              onUpload={(files, onStored) => uploadAndRead("NET_WORTH", files, onStored)}
-              onInvalid={toast.showError}
-              emptyText="Net worth per statement appears here after the upload. The case and its summary work without it."
-            >
-              {hasPnw && <ExtractedValues type="NET_WORTH" values={extracted} />}
-            </DocumentBlock>
-          </Reveal>
+          <DocumentBlock
+            id="doc-pnw"
+            summary={values["doc-pnw"].value}
+            bulk={bulk}
+            initiallyOpen={false}
+            kind="pnw"
+            title="Personal net worth"
+            optional
+            description="Reads each statement's net worth, if the borrower provides one."
+            done={hasPnw}
+            lockedHint={step2Hint}
+            unread={hasStored("NET_WORTH")}
+            busy={isBusy("NET_WORTH")}
+            onUpload={(files, onStored) => uploadAndRead("NET_WORTH", files, onStored)}
+            onInvalid={toast.showError}
+            emptyText="Net worth per statement appears here after the upload. The case and its summary work without it."
+          >
+            {hasPnw && <ExtractedValues type="NET_WORTH" values={extracted} />}
+          </DocumentBlock>
 
-          <Reveal>
-            <DocumentBlock
-              id="doc-appraisal"
-              summary={values["doc-appraisal"].value}
-              bulk={bulk}
-              kind="appraisal"
-              title="Appraisal"
-              description="Reads the property addresses, the valuations and the property details."
-              done={appraisalDone}
-              lockedHint={step2Hint}
-              unread={hasStored("APPRAISAL")}
-              busy={isBusy("APPRAISAL")}
-              onUpload={(files, onStored) => uploadAndRead("APPRAISAL", files, onStored)}
-              onInvalid={toast.showError}
-              emptyText="Property addresses and the valuation appear here after the upload."
-            >
-              {hasProperties && <ExtractedValues type="APPRAISAL" values={extracted} />}
-            </DocumentBlock>
-          </Reveal>
+          <DocumentBlock
+            id="doc-appraisal"
+            summary={values["doc-appraisal"].value}
+            bulk={bulk}
+            initiallyOpen={nextId === "doc-appraisal"}
+            kind="appraisal"
+            title="Appraisal"
+            description="Reads the property addresses, the valuations and the property details."
+            done={appraisalDone}
+            lockedHint={step2Hint}
+            unread={hasStored("APPRAISAL")}
+            busy={isBusy("APPRAISAL")}
+            onUpload={(files, onStored) => uploadAndRead("APPRAISAL", files, onStored)}
+            onInvalid={toast.showError}
+            emptyText="Property addresses and the valuation appear here after the upload."
+          >
+            {hasProperties && <ExtractedValues type="APPRAISAL" values={extracted} />}
+          </DocumentBlock>
 
           {!isRefinance && (
-            <Reveal>
-              <DocumentBlock
-                id="doc-cps"
-                summary={values["doc-cps"].value}
-                bulk={bulk}
-                kind="cps"
-                title="Contract of Purchase and Sale"
-                description="Reads the purchase price, the deposit and the completion date."
-                done={cpsDone}
-                lockedHint={cpsHint}
-                unread={hasStored("PURCHASE_CONTRACT")}
-                busy={isBusy("PURCHASE_CONTRACT")}
-                onUpload={(files, onStored) => uploadAndRead("PURCHASE_CONTRACT", files, onStored)}
-                onInvalid={toast.showError}
-              >
-                <ExtractedValues type="PURCHASE_CONTRACT" values={extracted} />
-              </DocumentBlock>
-            </Reveal>
+            <DocumentBlock
+              id="doc-cps"
+              summary={values["doc-cps"].value}
+              bulk={bulk}
+              initiallyOpen={nextId === "doc-cps"}
+              kind="cps"
+              title="Contract of Purchase and Sale"
+              description="Reads the purchase price, the deposit and the completion date."
+              done={cpsDone}
+              lockedHint={cpsHint}
+              unread={hasStored("PURCHASE_CONTRACT")}
+              busy={isBusy("PURCHASE_CONTRACT")}
+              onUpload={(files, onStored) => uploadAndRead("PURCHASE_CONTRACT", files, onStored)}
+              onInvalid={toast.showError}
+            >
+              <ExtractedValues type="PURCHASE_CONTRACT" values={extracted} />
+            </DocumentBlock>
           )}
 
           {loanDocuments.map((document) => (
-            <Reveal key={document.type}>
-              <DocumentBlock
-                id={document.id}
-                summary={values[document.id].value}
-                bulk={bulk}
-                kind={document.kind}
-                title={document.title}
-                optional
-                description={document.description}
-                done={stepOfType(document.type)?.status === "DONE"}
-                lockedHint={loanHint(document)}
-                unread={hasStored(document.type)}
-                busy={isBusy(document.type)}
-                onUpload={(files, onStored) => uploadAndRead(document.type, files, onStored)}
-                onInvalid={toast.showError}
-                emptyText={document.emptyText}
-              >
-                {/* Nothing at all when there is nothing, so the block shows its empty text. */}
-                {hasLoanValues(document.type, caseRow, properties) && <ExtractedValues type={document.type} values={extracted} />}
-              </DocumentBlock>
-            </Reveal>
+            <DocumentBlock
+              key={document.type}
+              id={document.id}
+              summary={values[document.id].value}
+              bulk={bulk}
+              initiallyOpen={false}
+              kind={document.kind}
+              title={document.title}
+              optional
+              description={document.description}
+              done={stepOfType(document.type)?.status === "DONE"}
+              lockedHint={loanHint(document)}
+              unread={hasStored(document.type)}
+              busy={isBusy(document.type)}
+              onUpload={(files, onStored) => uploadAndRead(document.type, files, onStored)}
+              onInvalid={toast.showError}
+              emptyText={document.emptyText}
+            >
+              {/* Nothing at all when there is nothing, so the block shows its empty text. */}
+              {hasLoanValues(document.type, caseRow, properties) && <ExtractedValues type={document.type} values={extracted} />}
+            </DocumentBlock>
           ))}
         </div>
+      </div>
 
-        <section id="deal-details" aria-labelledby="deal-title" className="mt-16 flex scroll-mt-28 flex-col gap-4">
-          <div>
-            <h2 id="deal-title" className="text-[26px] leading-tight font-medium tracking-[-0.025em]">
-              Deal details
-            </h2>
-            <p className="mt-1.5 text-sm text-[var(--color-muted)]">
-              Type or correct any value. The loan and LTV below are calculated from what is saved.
-            </p>
-          </div>
+      <div hidden={section !== "files"} className="section-in">
+        {data ? (
+          <DocumentsBoard documents={documents} data={data} onPreview={setPreviewId} />
+        ) : (
+          <SectionHeader title={SECTION_LABELS.files} description="Every stored file, grouped by what it is for." />
+        )}
+        {documentsError}
+      </div>
+
+      {data?.borrower && (
+        <div hidden={section !== "borrower"} className="section-in">
+          <SectionHeader
+            id="borrower-title"
+            title="Borrower"
+            description="Who they are, the links to send them, and what to ask them for."
+          />
+          <BorrowerPanel data={data} onPreview={setPreviewId} />
+          <DocumentRequests data={data} onSave={documents.saveRequests} />
+        </div>
+      )}
+
+      <div hidden={section !== "deal"} className="section-in">
+        <SectionHeader
+          id="deal-title"
+          title="Deal details"
+          description="Type or correct any value. The loan and LTV are calculated from what is saved."
+        />
+        <div className="mt-8 flex flex-col gap-6">
           {summaryError && <p className="text-sm text-[#b3261e]">The loan could not be calculated: {summaryError}</p>}
           {summary && <LoanFigures summary={summary} />}
           <DealDetails
@@ -832,53 +961,118 @@ export function CaseView() {
             onPropertySaved={handlePropertySaved}
             onApplicationSaved={handleApplicationSaved}
           />
-        </section>
-
-        <Reveal>
-          <section className="stage mt-16 flex flex-col items-center gap-6 px-6 py-10 text-center sm:flex-row sm:px-10 sm:text-left">
-            <div className="doodle-hover w-[130px] shrink-0 sm:w-[150px]">
-              <div className="doodle-in">
-                <Doodle src={documentsDone === documentsTotal ? closingDoodle : readerDoodle} />
-              </div>
-            </div>
-            <div className="min-w-0 flex-1">
-              <p className="eyebrow">Executive summary</p>
-              <h2 className="mt-2 text-[26px] leading-tight font-medium tracking-[-0.025em]">
-                {documentsDone === documentsTotal
-                  ? hasPnw
-                    ? "All documents are read."
-                    : "All required documents are read."
-                  : `${documentsDone} of ${documentsTotal} required documents read.`}
-              </h2>
-              <p className="mt-2 max-w-md text-[var(--color-muted)]">
-                {hasApplicants
-                  ? "Every extracted field on one page, ready to download as a PDF."
-                  : "Upload the applications to build the summary."}
-              </p>
-            </div>
-            <Link
-              href={summaryHref}
-              aria-disabled={!hasApplicants}
-              tabIndex={hasApplicants ? undefined : -1}
-              className={"btn btn-primary btn-lg group shrink-0 " + (hasApplicants ? "" : "pointer-events-none opacity-35")}
-            >
-              View summary <Arrow />
-            </Link>
-          </section>
-        </Reveal>
+        </div>
       </div>
+
+      {data && previewItem && (
+        <PreviewDialog
+          key={previewItem.documentId}
+          item={previewItem}
+          data={data}
+          values={extracted}
+          onMove={documents.move}
+          onClose={() => setPreviewId(null)}
+        />
+      )}
     </Shell>
   );
 }
 
+// A document of the case, as the overview and the sections list it.
+type DocRow = { id: string; label: string; short: string; step: number; state: DocState; optional?: boolean };
+
 // The case workspace, as in the hero mockup: the sidebar (with the logo) on the left, the page on
-// the right. Below lg there is no sidebar; the top header takes over.
-function Shell({ sidebar, children }: { sidebar: React.ReactNode; children: React.ReactNode }) {
+// the right under a slim bar that says where you are. Below lg there is no sidebar: the top header
+// takes over, and the sections become a strip of pills.
+function Shell({
+  sidebar,
+  topbar,
+  strip,
+  children,
+}: {
+  sidebar: React.ReactNode;
+  topbar?: React.ReactNode;
+  strip?: React.ReactNode;
+  children: React.ReactNode;
+}) {
   return (
     <div className="lg:grid lg:min-h-screen lg:grid-cols-[16.5rem_minmax(0,1fr)]">
       {sidebar}
-      <div className="min-w-0 px-6 pt-10 pb-24 lg:px-12 lg:pt-14 xl:px-16">
-        <div className="mx-auto max-w-[54rem]">{children}</div>
+      <div className="min-w-0">
+        {strip}
+        {topbar}
+        <div className={"px-6 pb-24 lg:px-12 xl:px-16 " + (topbar ? "pt-6 sm:pt-8 lg:pt-10" : "pt-10 lg:pt-14")}>
+          <div className="mx-auto max-w-[52rem]">{children}</div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// Where you are (Cases / case / section) and what you can always do: the case's state and its
+// summary. On desktop it stays at the top as a light, translucent bar; a hairline appears once the
+// page scrolls under it.
+function CaseTopBar({
+  caseName,
+  section,
+  overviewHref,
+  onOverview,
+  children,
+}: {
+  caseName: string;
+  section: string | null;
+  overviewHref: string;
+  onOverview: (event: React.MouseEvent) => void;
+  children: React.ReactNode;
+}) {
+  const [scrolled, setScrolled] = useState(false);
+
+  useEffect(() => {
+    let frame = 0;
+    function update() {
+      frame = 0;
+      setScrolled(window.scrollY > 4);
+    }
+    function schedule() {
+      if (!frame) frame = requestAnimationFrame(update);
+    }
+    update();
+    window.addEventListener("scroll", schedule, { passive: true });
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("scroll", schedule);
+    };
+  }, []);
+
+  return (
+    <div data-scrolled={scrolled} className="case-topbar z-20 lg:sticky lg:top-0 print:hidden">
+      <div className="flex h-12 items-center justify-between gap-4 px-6 lg:px-5">
+        <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-0.5 text-sm text-[var(--color-muted)]">
+          <Link href="/cases" className="crumb shrink-0">
+            Cases
+          </Link>
+          <span className="text-[var(--color-faint)]" aria-hidden="true">
+            /
+          </span>
+          {section ? (
+            <>
+              <a href={overviewHref} onClick={onOverview} className="crumb min-w-0 truncate">
+                {caseName}
+              </a>
+              <span className="text-[var(--color-faint)]" aria-hidden="true">
+                /
+              </span>
+              <span aria-current="page" className="shrink-0 px-1.5 text-[var(--color-ink)]">
+                {section}
+              </span>
+            </>
+          ) : (
+            <span aria-current="page" className="min-w-0 truncate px-1.5 text-[var(--color-ink)]">
+              {caseName}
+            </span>
+          )}
+        </nav>
+        <div className="flex shrink-0 items-center gap-2">{children}</div>
       </div>
     </div>
   );
@@ -900,22 +1094,22 @@ function Property({ label, icon, children }: { label: string; icon: React.ReactN
 // A light divider naming the step; a check replaces the number once it is done.
 function StepLabel({ number, done, text }: { number: number; done: boolean; text: string }) {
   return (
-    <div className={(number === 1 ? "mt-8" : "mt-10") + " flex items-center gap-3 border-b border-[var(--color-line)] pb-3"}>
+    <div className="mt-10 flex items-center gap-2.5 border-b border-[var(--color-line)] pb-2.5">
       <span
         className={
-          "flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-medium transition-colors duration-300 " +
+          "flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-medium transition-colors duration-300 " +
           (done ? "bg-[var(--color-ink)] text-white" : "bg-[var(--color-warm)] text-[var(--color-ink-2)] ring-1 ring-[var(--color-line)]")
         }
       >
         {done ? (
-          <svg key="done" viewBox="0 0 16 16" width="11" height="11" fill="none" aria-hidden="true" className="pop-in">
+          <svg key="done" viewBox="0 0 16 16" width="10" height="10" fill="none" aria-hidden="true" className="pop-in">
             <path className="check-draw" d="M3.5 8.5l3 3 6-7" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
         ) : (
           number
         )}
       </span>
-      <p className="text-sm">
+      <p className="min-w-0 text-[13px]">
         <span className="font-medium">Step {number}</span>
         <span className="text-[var(--color-faint)]"> · </span>
         <span className="text-[var(--color-muted)]">{text}</span>

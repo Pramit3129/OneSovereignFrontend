@@ -187,39 +187,45 @@ export function scrollToSection(id: string, block: ScrollLogicalPosition = "star
   document.getElementById(id)?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block });
 }
 
-// Click handler for an in-page link: glides to the section, then lights it up briefly so the eye
-// finds where it landed. Modified clicks (new tab and so on) keep the browser's behaviour.
+// Glides to a block of the page, then lights it up briefly so the eye finds where it landed. A folded
+// document block opens first (synchronously), so the page below it is laid out for real.
+export function glideTo(id: string) {
+  const element = document.getElementById(id);
+  if (!element) return;
+  element.dispatchEvent(new CustomEvent("doc:open"));
+
+  // Where the glide will stop: the block's top less its scroll margin, within the page's range.
+  const margin = parseFloat(getComputedStyle(element).scrollMarginTop) || 0;
+  const maxScroll = document.documentElement.scrollHeight - window.innerHeight;
+  const target = Math.max(0, Math.min(maxScroll, window.scrollY + element.getBoundingClientRect().top - margin));
+  scrollToSection(id);
+
+  // Light it once it has arrived and stopped, or after a while if the reader scrolled elsewhere.
+  // The tolerance covers blocks that are still sliding into place as they are revealed.
+  const started = performance.now();
+  let last = NaN;
+  requestAnimationFrame(function wait(now) {
+    const y = window.scrollY;
+    const arrived = Math.abs(y - target) <= 32 && y === last;
+    last = y;
+    if (!arrived && now - started < 2500) {
+      requestAnimationFrame(wait);
+      return;
+    }
+    element.classList.remove("flash");
+    void element.offsetWidth; // restart the animation
+    element.classList.add("flash");
+  });
+}
+
+// Click handler for an in-page link: glides to the block. Modified clicks (new tab and so on) keep
+// the browser's behaviour.
 export function jumpTo(id: string) {
   return (event: React.MouseEvent) => {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
-    const element = document.getElementById(id);
-    if (!element) return;
+    if (!document.getElementById(id)) return;
     event.preventDefault();
-    // A folded block opens first (synchronously), so the page below it is laid out for real.
-    element.dispatchEvent(new CustomEvent("doc:open"));
-
-    // Where the glide will stop: the block's top less its scroll margin, within the page's range.
-    const margin = parseFloat(getComputedStyle(element).scrollMarginTop) || 0;
-    const maxScroll = document.documentElement.scrollHeight - window.innerHeight;
-    const target = Math.max(0, Math.min(maxScroll, window.scrollY + element.getBoundingClientRect().top - margin));
-    scrollToSection(id);
-
-    // Light it once it has arrived and stopped, or after a while if the reader scrolled elsewhere.
-    // The tolerance covers blocks that are still sliding into place as they are revealed.
-    const started = performance.now();
-    let last = NaN;
-    requestAnimationFrame(function wait(now) {
-      const y = window.scrollY;
-      const arrived = Math.abs(y - target) <= 32 && y === last;
-      last = y;
-      if (!arrived && now - started < 2500) {
-        requestAnimationFrame(wait);
-        return;
-      }
-      element.classList.remove("flash");
-      void element.offsetWidth; // restart the animation
-      element.classList.add("flash");
-    });
+    glideTo(id);
   };
 }
 

@@ -8,6 +8,7 @@ import { DOCUMENT_TYPE_LABELS, formatLocalDate } from "@/lib/format";
 import { explainError } from "@/lib/pipeline-errors";
 import type { CaseDocument, CaseDocuments, DocumentType, PipelineMode, PipelineStep } from "@/lib/types";
 
+import { SectionHeader } from "./case-sections";
 import { MoveSelect } from "./move-select";
 import { useToast } from "./toast-provider";
 import type { CaseDocumentsState } from "./use-case-documents";
@@ -29,7 +30,7 @@ function runBlockedReason(data: CaseDocuments): string | null {
   return hasReadable ? "Everything is already read." : "Add a document to read first.";
 }
 
-// Every stored document, grouped by what it is for.
+// Every stored document, grouped by what it is for: the "All files" section of the case.
 export function DocumentsBoard({ documents, data, onPreview }: Props) {
   const toast = useToast();
   const [starting, setStarting] = useState(false);
@@ -86,38 +87,35 @@ export function DocumentsBoard({ documents, data, onPreview }: Props) {
   }
 
   return (
-    <section aria-labelledby="board-title" className="mt-12">
-      <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
-        <div>
-          <h2 id="board-title" className="text-[26px] leading-tight font-medium tracking-[-0.025em]">
-            Documents board
-          </h2>
-          <p className="mt-1.5 text-sm text-[var(--color-muted)]">
-            Drag a file to another group, or use Move to. Types without documents are ignored.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <button type="button" onClick={() => start("pending")} disabled={starting || blocked !== null} className="btn btn-primary btn-sm">
-            Run pipeline
-          </button>
-          <button
-            type="button"
-            onClick={() => setAskingRestart(true)}
-            disabled={data.running || !hasReadable || askingRestart}
-            className="btn btn-secondary btn-sm"
-          >
-            Restart all
-          </button>
-        </div>
-      </div>
-      {blocked && <p className="mt-2 text-xs text-[var(--color-faint)]">{blocked}</p>}
+    <section aria-labelledby="board-title">
+      <SectionHeader
+        id="board-title"
+        title="All files"
+        description="Every stored file, grouped by what it is for. Drag a file to another group, or use Move to. Types without files are skipped when reading."
+        actions={
+          <>
+            <button
+              type="button"
+              onClick={() => setAskingRestart(true)}
+              disabled={data.running || !hasReadable || askingRestart}
+              className="btn btn-secondary btn-sm"
+            >
+              Restart all
+            </button>
+            <button type="button" onClick={() => start("pending")} disabled={starting || blocked !== null} className="btn btn-primary btn-sm">
+              Run pipeline
+            </button>
+          </>
+        }
+      />
+      {blocked && <p className="mt-3 text-right text-xs text-[var(--color-faint)]">{blocked}</p>}
 
       {askingRestart && (
         <div
           role="group"
           aria-label="Confirm restarting"
           onKeyDown={(event) => event.key === "Escape" && setAskingRestart(false)}
-          className="pop-in mt-3 flex flex-wrap items-center gap-2 rounded-[12px] bg-[var(--color-warm)] px-4 py-3 text-sm"
+          className="pop-in mt-4 flex flex-wrap items-center gap-2 rounded-[12px] bg-[var(--color-warm)] px-4 py-3 text-sm"
         >
           <p className="min-w-[14rem] flex-1">Reads every document again and replaces the extracted values. This costs AI credits.</p>
           <button
@@ -137,7 +135,7 @@ export function DocumentsBoard({ documents, data, onPreview }: Props) {
         </div>
       )}
 
-      <div className="mt-4 flex flex-col gap-3">
+      <div className="frame mt-8 divide-y divide-[var(--color-frame)]">
         {types.map((type) => (
           <DocumentGroup
             key={type}
@@ -252,7 +250,7 @@ function DocumentGroup({
       role="group"
       aria-label={label}
       data-drag={dragging}
-      className="doc-group frame p-3 sm:p-4"
+      className="doc-group px-4 py-3 sm:px-5"
       onDragEnter={(event) => {
         if (!dragKind(event)) return;
         event.preventDefault();
@@ -272,9 +270,14 @@ function DocumentGroup({
       }}
       onDrop={handleDrop}
     >
-      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-2">
+      <div className="flex min-h-8 flex-wrap items-center gap-x-2.5 gap-y-2">
         <h3 className="text-[15px] font-medium">{label}</h3>
-        {data.borrower && <span className="chip chip-muted">{asked ? "Asked" : "Not asked, add it yourself"}</span>}
+        {items.length > 0 && <span className="text-xs text-[var(--color-faint)] tabular-nums">{items.length}</span>}
+        {data.borrower && (
+          <span className="chip chip-muted" title={asked ? "The borrower is asked for this" : "Not asked from the borrower: add it yourself"}>
+            {asked ? "Asked" : "Not asked"}
+          </span>
+        )}
         {state && (
           <span className={stepChipClass(state)}>
             {state === "Reading" && (
@@ -304,8 +307,11 @@ function DocumentGroup({
             onClick={() => input.current?.click()}
             disabled={uploading}
             aria-label={"Add " + label + " files"}
-            className="btn btn-secondary btn-sm"
+            className="btn btn-ghost btn-sm text-[var(--color-muted)] hover:text-[var(--color-ink)]"
           >
+            <svg viewBox="0 0 16 16" width="12" height="12" fill="none" aria-hidden="true">
+              <path d="M8 3.5v9M3.5 8h9" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+            </svg>
             {uploading ? "Uploading…" : "Add files"}
           </button>
         </div>
@@ -314,7 +320,7 @@ function DocumentGroup({
       {step?.status === "FAILED" && <StepError step={step} />}
 
       {items.length > 0 && (
-        <ul className="mt-3 flex flex-col gap-2">
+        <ul className="mt-2 mb-1 flex flex-col gap-1.5">
           {items.map((item) => (
             <FileCard
               key={item.documentId}
@@ -365,7 +371,7 @@ function FileCard({
         event.dataTransfer.effectAllowed = "move";
       }}
       className={
-        "flex flex-wrap items-center gap-x-3 gap-y-2 rounded-[10px] border border-[var(--color-frame)] bg-[var(--color-warm-2)] px-3 py-2.5 " +
+        "flex flex-wrap items-center gap-x-3 gap-y-2 rounded-[10px] bg-[var(--color-warm-2)] px-3 py-2 " +
         (locked ? "" : "cursor-grab active:cursor-grabbing")
       }
     >

@@ -18,7 +18,21 @@ export const ART = {
   orange: "#F2994A",
 } as const;
 
-export type DocKind = "applications" | "pnw" | "credit" | "income" | "appraisal" | "cps" | "mortgage" | "rent" | "budget" | "builder";
+export type DocKind =
+  | "applications"
+  | "pnw"
+  | "credit"
+  | "income"
+  | "appraisal"
+  | "cps"
+  | "mortgage"
+  | "rent"
+  | "budget"
+  | "builder"
+  // Not read by the pipeline: the borrower's consent, their upload page, and anything else.
+  | "consent"
+  | "upload"
+  | "other";
 
 // The six uploads of a case, in the order case-view.tsx asks for them. The net worth statement is
 // optional, and a refinance has no purchase contract.
@@ -135,6 +149,32 @@ export function DocArt({ kind, size = 48, weight = 1.8 }: { kind: DocKind; size?
           <Ink fill={PAPER} d="M9 31a15 15 0 0 1 30 0Z" />
           <Ink order={1} d="M6 36.500h36" />
           <Ink order={2} d="M20 17v-4h8v4M24 13v11" />
+        </>
+      )}
+      {kind === "consent" && (
+        <>
+          <path className="blob" d={BLOB} fill={ART.green} stroke="none" opacity=".55" transform="translate(15 13) scale(.62)" />
+          <Ink fill={PAPER} d="M12 6h16.5L36 13.5V39a3 3 0 0 1-3 3H12a3 3 0 0 1-3-3V9a3 3 0 0 1 3-3Z" />
+          <Ink order={1} d="M28.5 6v7.5H36" />
+          <Ink order={2} d="M14.5 18h12M14.5 23h15" />
+          <Ink order={3} d="M14.5 33c1.4-3.4 2.9-3.7 3.4-.8.5 2.4 1.9-2.9 3.4-1.7 1.2.9.8 2.8 3.4.5" />
+          <Ink order={4} d="M14.5 37h16" />
+        </>
+      )}
+      {kind === "upload" && (
+        <>
+          <path className="blob" d={BLOB} fill={ART.blue} stroke="none" transform="translate(14 -3) scale(.64)" />
+          <Ink fill={PAPER} d="M7 28h9.5l2 4h11l2-4H41v9a3 3 0 0 1-3 3H10a3 3 0 0 1-3-3Z" />
+          <Ink order={1} d="M24 25V7" />
+          <Ink order={2} d="m17 14 7-7 7 7" />
+        </>
+      )}
+      {kind === "other" && (
+        <>
+          <path className="blob" d={BLOB} fill={ART.yellow} stroke="none" transform="translate(14 13) scale(.6)" />
+          <Ink fill={PAPER} d="M12 9h21a3 3 0 0 1 3 3v27a3 3 0 0 1-3 3H12a3 3 0 0 1-3-3V12a3 3 0 0 1 3-3Z" />
+          <Ink order={1} d="M14.5 21h16M14.5 26.5h16M14.5 32h10" />
+          <Ink order={2} d="M28 5v10.5a3 3 0 0 1-6 0V8.5" />
         </>
       )}
       {kind === "cps" && (

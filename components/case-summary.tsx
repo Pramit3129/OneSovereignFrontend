@@ -203,7 +203,7 @@ function Desk({
 }) {
   return (
     <div className="lg:grid lg:min-h-screen lg:grid-cols-[16.5rem_minmax(0,1fr)] print:block">
-      <CaseSidebar caseId={caseId} caseName={caseName} />
+      <CaseSidebar caseId={caseId} caseName={caseName} active="summary" />
       <div className="summary-desk relative min-w-0 px-4 pb-24 sm:px-8 print:bg-none print:p-0">
         {cover && (
           <div aria-hidden="true" className="summary-cover pointer-events-none absolute inset-x-0 top-0 h-96 overflow-hidden print:hidden">

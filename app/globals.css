@@ -760,6 +760,28 @@ body {
     background-color 200ms var(--ease-out-soft),
     box-shadow 200ms var(--ease-out-soft);
 }
+/* Blocks in a list are parted by hairlines inset to the content edge; a border on the rounded block
+   itself would curve up at its corners. */
+.doc-list > .doc-block + .doc-block::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0.75rem;
+  right: 0.75rem;
+  height: 1px;
+  background: var(--color-line);
+  pointer-events: none;
+}
+@media (min-width: 640px) {
+  .doc-list > .doc-block + .doc-block::before {
+    left: 1rem;
+    right: 1rem;
+  }
+}
+.doc-list > .doc-block[data-drag="true"]::before,
+.doc-list > .doc-block[data-drag="true"] + .doc-block::before {
+  opacity: 0;
+}
 /* The whole block is a drop target; it lights up while files are dragged over it. */
 .doc-block[data-drag="true"] {
   background: var(--color-warm);
@@ -779,15 +801,24 @@ body {
   transform: rotate(-4deg) translateY(-1px);
 }
 
-/* A group on the documents board lights up while a card or a file is dragged over it. */
+/* A group (row) of the "All files" list lights up while a card or a file is dragged over it. The ring
+   is inset, so it stays inside the list's frame; the end rows follow the frame's corners. */
 .doc-group {
   transition:
     background-color 150ms var(--ease-out-soft),
     box-shadow 150ms var(--ease-out-soft);
 }
+.doc-group:first-child {
+  border-top-left-radius: 15px;
+  border-top-right-radius: 15px;
+}
+.doc-group:last-child {
+  border-bottom-left-radius: 15px;
+  border-bottom-right-radius: 15px;
+}
 .doc-group[data-drag="true"] {
   background: var(--color-warm);
-  box-shadow: 0 0 0 2px var(--color-ink);
+  box-shadow: inset 0 0 0 2px var(--color-ink);
 }
 
 /* Drop area: dashed hairline, warms on hover, firms up while dragging. */
@@ -1028,6 +1059,11 @@ tr:focus-within .row-action,
 .outline-link[aria-current="page"],
 .outline-link[aria-current="true"] {
   background: rgba(0, 0, 0, 0.06);
+  color: var(--color-ink);
+  font-weight: 500;
+}
+/* The open case in the sidebar: named in ink; its open section carries the highlight. */
+.outline-case {
   color: var(--color-ink);
   font-weight: 500;
 }
@@ -3040,5 +3076,670 @@ li + li > .data-row:first-child {
     position: sticky;
     top: 2rem;
     align-self: start;
+  }
+}
+
+/* ---------- Case sections ---------- */
+/*
+ * The case page shows one section at a time, like a Notion sub-page. Its title is the one large line
+ * on screen (two tiers of type: the heading speaks, the rest whispers at 13-15px), with negative
+ * tracking as it grows.
+ */
+.case-section-title {
+  font-weight: 600;
+  font-size: clamp(1.625rem, 2.6vw, 2rem);
+  line-height: 1.12;
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+}
+
+/* A section arrives with a short rise and fade; with reduced motion, only the fade. */
+@keyframes section-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+.section-in {
+  animation: section-in 260ms var(--ease-out-soft) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  @keyframes section-in-fade {
+    from {
+      opacity: 0;
+    }
+  }
+  .section-in {
+    animation: section-in-fade 160ms linear both;
+  }
+}
+
+/* The bar above a section: a light translucent material the page scrolls under. No divider at rest;
+   a hairline appears only once content passes beneath it. */
+.case-topbar {
+  background: rgba(255, 255, 255, 0.82);
+  backdrop-filter: blur(16px) saturate(180%);
+  -webkit-backdrop-filter: blur(16px) saturate(180%);
+  box-shadow: 0 1px 0 transparent;
+  transition: box-shadow 200ms var(--ease-in-soft);
+}
+.case-topbar[data-scrolled="true"] {
+  box-shadow: 0 1px 0 var(--color-frame);
+}
+@media (prefers-reduced-transparency: reduce) {
+  .case-topbar {
+    background: #fff;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+.crumb {
+  border-radius: 6px;
+  padding: 0.125rem 0.375rem;
+  transition:
+    background-color 150ms var(--ease-out-soft),
+    color 150ms var(--ease-out-soft);
+}
+.crumb:hover {
+  background: rgba(0, 0, 0, 0.05);
+  color: var(--color-ink);
+}
+
+/* Reordering the sections in the sidebar. The picked-up row lifts onto a white card and follows the
+   pointer with no transition; the rows it passes slide aside on a spring. The grip only shows on
+   hover, in the gutter left of the rail. */
+.sortable-row {
+  position: relative;
+  transition: transform 220ms var(--ease-spring);
+}
+.sortable-row.no-transition {
+  transition: none;
+}
+.sortable-row.is-dragging {
+  z-index: 2;
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: var(--shadow-float);
+}
+.sortable-row.is-dragging .sortable-head .outline-link {
+  color: var(--color-ink);
+}
+.sortable-head {
+  position: relative;
+}
+.sort-grip {
+  position: absolute;
+  top: 50%;
+  left: -21px;
+  display: flex;
+  height: 1.25rem;
+  width: 0.75rem;
+  align-items: center;
+  justify-content: center;
+  transform: translateY(-50%);
+  color: var(--color-faint);
+  opacity: 0;
+  cursor: grab;
+  transition: opacity 150ms var(--ease-out-soft);
+}
+.sortable-head:hover .sort-grip,
+.is-dragging .sort-grip {
+  opacity: 1;
+}
+.is-sorting,
+.is-sorting * {
+  cursor: grabbing !important;
+}
+.is-sorting .sortable-row:not(.is-dragging) .sort-grip {
+  opacity: 0;
+}
+.is-sorting .sortable-row:not(.is-dragging) .outline-link:not([aria-current]):hover {
+  background: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sortable-row {
+    transition: none;
+  }
+}
+
+/* The documents under "Documents" in the sidebar, each with its state where the section icons
+   are. Shown only while that section is open, where they settle in from just above. Indented to
+   the section's name; the open document is named in ink. */
+.outline-docs {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+  gap: 1px;
+  padding: 1px 0 4px 1.375rem;
+  transition: padding 240ms var(--ease-out-soft);
+}
+/* Folding closes the list to no height on a grid track (so it animates without measuring) and
+   fades it; its padding closes with it, and the wrapper clips what is left. */
+.outline-fold[data-folded] > .outline-docs {
+  padding-block: 0;
+}
+.outline-fold {
+  display: grid;
+  grid-template-rows: 1fr;
+  overflow: hidden;
+  animation: outline-docs-in 200ms var(--ease-out-soft);
+  transition:
+    grid-template-rows 240ms var(--ease-out-soft),
+    opacity 180ms var(--ease-out-soft);
+}
+.outline-fold[data-folded] {
+  grid-template-rows: 0fr;
+  opacity: 0;
+}
+.outline-doc:focus-visible {
+  outline-offset: -2px;
+}
+@keyframes outline-docs-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+@keyframes outline-docs-fade {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .outline-fold {
+    animation-name: outline-docs-fade;
+    transition: opacity 180ms var(--ease-out-soft);
+  }
+}
+
+/* With "Documents" open, its whole row folds the documents. While the row is hovered or focused
+   a chevron takes the place of its icon, as in Notion, pointing down while they are shown. */
+.outline-icon-slot {
+  position: relative;
+  display: flex;
+  flex-shrink: 0;
+}
+.outline-icon {
+  display: flex;
+  transition: opacity 150ms var(--ease-out-soft);
+}
+.outline-chevron {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-ink-2);
+  opacity: 0;
+  transition: opacity 150ms var(--ease-out-soft);
+}
+.outline-chevron svg {
+  transition: transform 220ms var(--ease-spring);
+}
+.outline-link[aria-expanded="true"] .outline-chevron svg {
+  transform: rotate(90deg);
+}
+.outline-link[aria-expanded]:hover .outline-chevron,
+.outline-link[aria-expanded]:focus-visible .outline-chevron {
+  opacity: 1;
+}
+.outline-link[aria-expanded]:hover .outline-icon,
+.outline-link[aria-expanded]:focus-visible .outline-icon {
+  opacity: 0;
+}
+.is-sorting .outline-chevron {
+  opacity: 0 !important;
+}
+.is-sorting .outline-icon {
+  opacity: 1 !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .outline-chevron svg {
+    transition: none;
+  }
+}
+.outline-doc {
+  height: 1.625rem;
+  gap: 0.5rem;
+  font-size: 0.8125rem;
+  color: var(--color-muted);
+}
+.outline-doc[aria-current="true"] {
+  background: none;
+  color: var(--color-ink);
+  font-weight: 500;
+}
+.outline-doc[aria-current="true"]:hover {
+  background: rgba(0, 0, 0, 0.04);
+}
+.doc-state {
+  display: flex;
+  height: 0.75rem;
+  width: 0.75rem;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+}
+.doc-state-todo {
+  border: 1.25px solid var(--color-faint);
+}
+.doc-state-locked {
+  border: 1.25px dotted var(--color-faint);
+}
+.doc-state-busy {
+  color: var(--color-ink-2);
+  animation: doc-state-spin 900ms linear infinite;
+}
+@keyframes doc-state-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .doc-state-busy {
+    animation-duration: 2.4s;
+  }
+}
+
+/* ── Borrower ──────────────────────────────────────────────────────────────────────────────── */
+/* Three parts, each its own material so they never blur together: a warm panel for who and where
+   things stand (the overview's key figures), then two lists in the overview's row style, each under
+   a heading and a hairline. Colour lives in the drawings and the status dots, never in the chrome. */
+.monogram-md {
+  width: 3rem;
+  height: 3rem;
+  font-size: 1.0625rem;
+}
+@media (min-width: 640px) {
+  .monogram-md {
+    width: 3.25rem;
+    height: 3.25rem;
+    font-size: 1.125rem;
+  }
+}
+
+/* A blocker, as a Notion callout: a warm block, its icon on a white tile. */
+.borrower-callout {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 0.875rem;
+  border-radius: 16px;
+  background: var(--color-warm);
+  padding: 0.75rem 0.75rem 0.75rem 1rem;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  color: var(--color-ink-2);
+}
+.borrower-callout-icon {
+  display: inline-flex;
+  width: 1.75rem;
+  height: 1.75rem;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  background: #fff;
+  color: var(--color-ink-2);
+  box-shadow: inset 0 0 0 1px var(--color-frame);
+}
+
+/* Who, and where things stand: the warm panel of the overview's key figures. */
+.borrower-card {
+  border-radius: 16px;
+  background: var(--color-warm-2);
+  padding: 1.25rem;
+}
+@media (min-width: 640px) {
+  .borrower-card {
+    padding: 1.5rem;
+  }
+}
+.borrower-figures {
+  display: grid;
+  gap: 1.25rem 1.5rem;
+  margin-top: 1.25rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--color-sand);
+}
+@media (min-width: 640px) {
+  .borrower-figures {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    margin-top: 1.5rem;
+    padding-top: 1.5rem;
+  }
+}
+.figure-link {
+  color: var(--color-ink-2);
+  text-decoration: underline;
+  text-decoration-color: rgba(0, 0, 0, 0.2);
+  text-underline-offset: 3px;
+  transition: text-decoration-color 150ms var(--ease-out-soft);
+}
+.figure-link:hover {
+  text-decoration-color: currentColor;
+}
+
+/* A list under its heading: one hairline, then rows that light up under the pointer, as on the
+   overview. The rows reach a little past the text, so their highlight has room. */
+.list-rule {
+  border-top: 1px solid var(--color-frame);
+  padding-top: 0.5rem;
+}
+.list-row {
+  display: flex;
+  min-height: 3.75rem;
+  align-items: center;
+  gap: 0.875rem;
+  margin: 0 -0.75rem;
+  padding: 0 0.75rem;
+  border-radius: 12px;
+  transition: background-color 150ms var(--ease-out-soft);
+}
+.list-row:hover {
+  background: var(--color-warm-2);
+}
+.send-row {
+  padding-top: 0.625rem;
+  padding-bottom: 0.625rem;
+}
+.list-art {
+  display: flex;
+  width: 2rem;
+  flex-shrink: 0;
+  justify-content: center;
+  transition:
+    transform 300ms var(--ease-spring),
+    filter 200ms var(--ease-out-soft),
+    opacity 200ms var(--ease-out-soft);
+}
+.list-row:hover .list-art {
+  transform: scale(1.08) rotate(-4deg);
+}
+
+/* Copy link: the label turns to "Copied" in place. Both faces share one grid cell, so the button
+   keeps its width while they swap. */
+.swap {
+  display: inline-grid;
+}
+.swap-face {
+  grid-area: 1 / 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  transition:
+    opacity 160ms var(--ease-out-soft),
+    transform 280ms var(--ease-spring),
+    filter 160ms var(--ease-out-soft);
+}
+.swap-face[data-show="false"] {
+  opacity: 0;
+  transform: translateY(4px) scale(0.92);
+  filter: blur(2px);
+}
+.copy-pill {
+  flex-shrink: 0;
+}
+.copy-pill[data-copied] {
+  color: #1e6b48;
+}
+.icon-btn {
+  display: inline-flex;
+  width: 1.875rem;
+  height: 1.875rem;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  color: var(--color-muted);
+  transition:
+    background-color 150ms var(--ease-out-soft),
+    color 150ms var(--ease-out-soft),
+    transform 150ms var(--ease-out-soft);
+}
+.icon-btn:hover {
+  background: var(--color-warm);
+  color: var(--color-ink);
+}
+.icon-btn:active {
+  transform: scale(0.92);
+  transition-duration: 80ms;
+}
+.icon-btn:focus-visible {
+  border-radius: 9999px;
+}
+
+/* Documents to ask for: tick a row to ask for it, switch it on to require it. An unticked row
+   greys out, its drawing loses its colour, and its switch steps away. */
+.ask-main {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  align-self: stretch;
+  cursor: pointer;
+  align-items: center;
+  gap: 0.875rem;
+  padding: 0.625rem 0;
+}
+.ask-title {
+  display: block;
+  font-size: 0.9375rem;
+  line-height: 1.375rem;
+  font-weight: 500;
+  letter-spacing: -0.005em;
+  color: var(--color-ink);
+  transition: color 150ms var(--ease-out-soft);
+}
+.ask-hint {
+  display: block;
+  font-size: 0.8125rem;
+  line-height: 1.125rem;
+  color: var(--color-muted);
+  transition: color 150ms var(--ease-out-soft);
+}
+.ask-row:not([data-on]) .ask-title {
+  color: var(--color-muted);
+}
+.ask-row:not([data-on]) .ask-hint {
+  color: var(--color-faint);
+}
+.ask-row:not([data-on]) .list-art {
+  filter: grayscale(1);
+  opacity: 0.4;
+}
+
+/* The tick box: a soft ring that fills with ink; the tick springs in. */
+.ask-check {
+  appearance: none;
+  display: inline-grid;
+  place-content: center;
+  width: 1.125rem;
+  height: 1.125rem;
+  flex-shrink: 0;
+  margin: 0;
+  border-radius: 5px;
+  background: #fff;
+  box-shadow: inset 0 0 0 1.5px rgba(0, 0, 0, 0.22);
+  cursor: pointer;
+  transition:
+    background-color 150ms var(--ease-out-soft),
+    box-shadow 150ms var(--ease-out-soft),
+    transform 120ms var(--ease-out-soft);
+}
+.ask-check::after {
+  content: "";
+  width: 0.75rem;
+  height: 0.75rem;
+  background: #fff;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none'%3E%3Cpath d='m3.5 8.5 3 3 6-7' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+  opacity: 0;
+  transform: scale(0.4);
+  transition:
+    opacity 120ms var(--ease-out-soft),
+    transform 260ms var(--ease-spring);
+}
+.ask-main:hover .ask-check:not(:checked) {
+  box-shadow: inset 0 0 0 1.5px rgba(0, 0, 0, 0.4);
+}
+.ask-check:checked {
+  background: var(--color-ink);
+  box-shadow: none;
+}
+.ask-check:checked::after {
+  opacity: 1;
+  transform: none;
+}
+.ask-main:active .ask-check:not(:disabled) {
+  transform: scale(0.88);
+  transition-duration: 80ms;
+}
+.ask-check:focus-visible {
+  border-radius: 5px;
+}
+.ask-check:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+/* Required: a small switch. The thumb slides on a spring and stretches while pressed. */
+.ask-switch {
+  position: relative;
+  width: 2.25rem;
+  height: 1.375rem;
+  flex-shrink: 0;
+  border-radius: 9999px;
+  background: rgba(0, 0, 0, 0.12);
+  cursor: pointer;
+  transition:
+    background-color 200ms var(--ease-out-soft),
+    opacity 150ms var(--ease-out-soft),
+    visibility 0s;
+}
+.ask-switch:hover:not(:disabled) {
+  background: rgba(0, 0, 0, 0.17);
+}
+.ask-switch[aria-checked="true"],
+.ask-switch[aria-checked="true"]:hover:not(:disabled) {
+  background: var(--color-ink);
+}
+.ask-switch:disabled {
+  cursor: default;
+}
+.ask-switch:focus-visible {
+  border-radius: 9999px;
+}
+.ask-switch-thumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 1.125rem;
+  height: 1.125rem;
+  border-radius: 9999px;
+  background: #fff;
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.18),
+    0 2px 6px rgba(0, 0, 0, 0.08);
+  transition:
+    transform 300ms var(--ease-spring),
+    width 180ms var(--ease-out-soft);
+}
+.ask-switch[aria-checked="true"] .ask-switch-thumb {
+  transform: translateX(0.875rem);
+}
+.ask-switch:active:not(:disabled) .ask-switch-thumb {
+  width: 1.375rem;
+}
+.ask-switch[aria-checked="true"]:active:not(:disabled) .ask-switch-thumb {
+  transform: translateX(0.625rem);
+}
+.ask-row:not([data-on]) .ask-switch {
+  visibility: hidden;
+  opacity: 0;
+  transition:
+    opacity 150ms var(--ease-out-soft),
+    visibility 0s linear 150ms;
+}
+
+/* The save bar: a light material under the list. With unsaved changes it floats at the foot of the
+   window while you scroll the list, so the change is never out of sight, then settles under it. */
+.save-bar {
+  position: relative;
+  z-index: 10;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.625rem 1rem;
+  margin-top: 0.75rem;
+  min-height: 3.25rem;
+  padding: 0.5rem 0.5rem 0.5rem 1rem;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.86);
+  backdrop-filter: blur(16px) saturate(180%);
+  -webkit-backdrop-filter: blur(16px) saturate(180%);
+  box-shadow:
+    inset 0 0 0 1px var(--color-frame),
+    var(--shadow-lift);
+}
+.save-bar[data-state="unsaved"] {
+  position: sticky;
+  bottom: 1rem;
+}
+@media (prefers-reduced-transparency: reduce) {
+  .save-bar {
+    background: #fff;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+.ask-mark {
+  position: relative;
+  display: inline-flex;
+  width: 0.875rem;
+  height: 0.875rem;
+  flex-shrink: 0;
+  margin-top: 3px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  box-shadow: inset 0 0 0 1.5px rgba(0, 0, 0, 0.25);
+}
+.ask-mark[data-state="saved"] {
+  background: #3ba676;
+  box-shadow: none;
+  color: #fff;
+}
+.ask-mark[data-state="unsaved"] {
+  box-shadow: inset 0 0 0 1.5px #f2994a;
+}
+.ask-mark[data-state="unsaved"]::after {
+  content: "";
+  position: absolute;
+  inset: 3px;
+  border-radius: 9999px;
+  background: #f2994a;
+}
+.ask-mark[data-state="empty"] {
+  box-shadow: inset 0 0 0 1.5px #b3261e;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .icon-btn:active,
+  .ask-main:active .ask-check:not(:disabled),
+  .list-row:hover .list-art,
+  .swap-face[data-show="false"] {
+    transform: none;
+    filter: none;
+  }
+  .ask-row:not([data-on]) .list-art {
+    filter: grayscale(1);
+  }
+  .ask-check::after {
+    transform: none;
+  }
+  .ask-switch-thumb {
+    transition: none;
   }
 }

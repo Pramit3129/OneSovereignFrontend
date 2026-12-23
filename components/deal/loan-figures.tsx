@@ -47,7 +47,7 @@ export function LoanFigures({ summary }: { summary: ExecutiveSummary }) {
 
   return (
     <section aria-label="Calculated loan and LTV" className="rounded-[16px] bg-[var(--color-warm-2)] p-5 sm:p-6">
-      <dl className="flex flex-col gap-5">
+      <dl className="grid gap-x-8 gap-y-5 sm:grid-cols-3">
         <Figure label="Loan amount" value={figures.loanAmount === null ? null : formatMoney(figures.loanAmount)}>
           {loanWords(summary)}
           {template === "REFINANCE" &&
@@ -81,7 +81,7 @@ export function LoanFigures({ summary }: { summary: ExecutiveSummary }) {
 
 function Figure({ label, value, children }: { label: string; value: string | null; children: React.ReactNode }) {
   return (
-    <div>
+    <div className="min-w-0">
       <dt className="text-[13px] text-[var(--color-muted)]">{label}</dt>
       <dd className="mt-1 text-[22px] leading-tight font-semibold tracking-[-0.02em] tabular-nums">
         {value ?? <span className="font-normal text-[var(--color-faint)]">Not set</span>}

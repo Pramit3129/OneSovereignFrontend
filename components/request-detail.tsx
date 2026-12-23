@@ -30,6 +30,7 @@ import decideNone from "@/public/illustrations/request/decide-none.svg";
 import decideShort from "@/public/illustrations/request/decide-short.svg";
 
 import { CopyLink } from "./copy-link";
+import { Monogram } from "./monogram";
 import { Arrow } from "./motion";
 import { useToast } from "./toast-provider";
 
@@ -899,24 +900,6 @@ function YesNo({ yes }: { yes: boolean }) {
         )}
       </span>
       {yes ? "Yes" : "No"}
-    </span>
-  );
-}
-
-// The borrower as a contact monogram: their initials on a soft grey disc, as Apple's Contacts draws
-// someone without a photo. Neutral, so the verdict colour stays the page's only colour.
-function Monogram({ name, size, className = "" }: { name: string; size: "lg" | "sm"; className?: string }) {
-  const initials =
-    name
-      .split(/\s+/)
-      .filter(Boolean)
-      .slice(0, 2)
-      .map((part) => part.charAt(0))
-      .join("")
-      .toUpperCase() || "B";
-  return (
-    <span aria-hidden="true" className={"monogram monogram-" + size + " " + className}>
-      {initials}
     </span>
   );
 }
