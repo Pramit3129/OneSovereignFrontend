@@ -259,7 +259,7 @@ export function NewCaseForm() {
 type StatusFilter = CaseStatus | "ALL";
 
 // Every case, as a Notion-style table you can search and filter by status. The filters live in the
-// URL (?status=PROCESSING, ?source=chatbot), so the overview can link straight to a filtered list
+// URL (?status=CLOSED, ?source=chatbot), so the overview can link straight to a filtered list
 // and back/refresh keep it. Needs a Suspense boundary above it (useSearchParams).
 export function CasesTable() {
   const router = useRouter();
@@ -296,7 +296,7 @@ export function CasesTable() {
   );
 
   const filtered = status !== "ALL" || fromChatbot || needle !== "";
-  const reading = (cases ?? []).filter((row) => row.status === "PROCESSING").length;
+  const closed = (cases ?? []).filter((row) => row.status === "CLOSED").length;
 
   return (
     <div className="flex flex-col gap-10">
@@ -314,10 +314,10 @@ export function CasesTable() {
             {cases !== null && cases.length > 0 && (
               <p className="text-[13px] text-[var(--color-muted)]">
                 <span className="tabular-nums text-[var(--color-ink)]">{cases.length}</span> in total
-                {reading > 0 && (
+                {closed > 0 && (
                   <>
                     <span className="mx-1.5 text-[var(--color-faint)]">·</span>
-                    <span className="tabular-nums text-[var(--color-ink)]">{reading}</span> being read
+                    <span className="tabular-nums text-[var(--color-ink)]">{closed}</span> closed
                   </>
                 )}
               </p>
@@ -443,14 +443,13 @@ export function CasesTable() {
 }
 
 function parseStatusFilter(value: string | null): StatusFilter {
-  return value === "NEW" || value === "PROCESSING" || value === "OLD" ? value : "ALL";
+  return value === "OPEN" || value === "CLOSED" ? value : "ALL";
 }
 
 const STATUS_FILTERS: { value: StatusFilter; label: string }[] = [
   { value: "ALL", label: "All" },
-  { value: "NEW", label: CASE_STATUS_LABELS.NEW },
-  { value: "PROCESSING", label: CASE_STATUS_LABELS.PROCESSING },
-  { value: "OLD", label: CASE_STATUS_LABELS.OLD },
+  { value: "OPEN", label: CASE_STATUS_LABELS.OPEN },
+  { value: "CLOSED", label: CASE_STATUS_LABELS.CLOSED },
 ];
 
 const CASE_COLUMNS = "md:grid md:grid-cols-[minmax(0,2.2fr)_minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1.1fr)_6.5rem_1rem] md:items-center md:gap-4";
@@ -485,7 +484,7 @@ function CaseRow({ row, index, compact }: { row: Case; index: number; compact: b
   const people = Math.min(row.noOfApplicant, 4);
   const deal = dealLabels(row);
   const status = (
-    <span className={"chip " + (row.status === "NEW" ? "chip-ink" : row.status === "PROCESSING" ? "chip-done" : "chip-muted")}>
+    <span className={"chip " + (row.status === "OPEN" ? "chip-done" : "chip-muted")}>
       {CASE_STATUS_LABELS[row.status]}
     </span>
   );

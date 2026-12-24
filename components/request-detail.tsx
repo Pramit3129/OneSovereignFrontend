@@ -230,8 +230,8 @@ function buildSections(intake: Intake): Section[] {
 // ── The page ───────────────────────────────────────────────────────────────────────────────────
 
 export function RequestDetail() {
-  const params = useParams<{ caseId: string }>();
-  const caseId = params.caseId;
+  const params = useParams<{ intakeId: string }>();
+  const intakeId = params.intakeId;
   const toast = useToast();
 
   const [intake, setIntake] = useState<Intake | null>(null);
@@ -245,7 +245,7 @@ export function RequestDetail() {
 
   useEffect(() => {
     let cancelled = false;
-    getIntake(caseId)
+    getIntake(intakeId)
       .then((row) => {
         if (!cancelled) setIntake(row);
       })
@@ -255,16 +255,16 @@ export function RequestDetail() {
     return () => {
       cancelled = true;
     };
-  }, [caseId]);
+  }, [intakeId]);
 
   async function handleApprove() {
     if (saving) return;
     setSaving(true);
     try {
-      const result = await approveIntake(caseId);
+      const result = await approveIntake(intakeId);
       setIntake(result.intake);
       setApplied(result.applied);
-      toast.showSuccess("Approved. Added " + result.applied.length + " values to the case.");
+      toast.showSuccess("Approved. Case created with " + result.applied.length + " values from the request.");
     } catch (error) {
       toast.showError(errorMessage(error));
     }
@@ -276,7 +276,7 @@ export function RequestDetail() {
     if (saving) return;
     setSaving(true);
     try {
-      const result = await rejectIntake(caseId);
+      const result = await rejectIntake(intakeId);
       setIntake(result);
       toast.showSuccess("Request rejected.");
     } catch (error) {
@@ -622,9 +622,10 @@ function Ring({ share, label }: { share: number; label: string }) {
   );
 }
 
-// Where the request stands: collected, decided, and the case it feeds.
+// Where the request stands: collected, decided, and the case approving it made.
 function Timeline({ intake }: { intake: Intake }) {
   const pending = intake.decision === "PENDING";
+  const made = intake.case;
   const steps: { key: string; title: React.ReactNode; detail: React.ReactNode; state: "done" | "now" | "later" }[] = [
     { key: "sent", title: "Collected by the chatbot", detail: formatUtcDate(intake.createdAt), state: "done" },
     {
@@ -633,20 +634,27 @@ function Timeline({ intake }: { intake: Intake }) {
       detail: pending ? "Approve or reject it above" : formatUtcDate(intake.decidedAt),
       state: pending ? "now" : "done",
     },
-    {
-      key: "case",
-      title: (
-        <Link href={"/cases/" + intake.caseId} className="timeline-link">
-          {intake.case.caseName}
-        </Link>
-      ),
-      detail: (
-        <span className="status-pill no-dot" data-status={intake.case.status}>
-          {CASE_STATUS_LABELS[intake.case.status]}
-        </span>
-      ),
-      state: pending ? "later" : "done",
-    },
+    made
+      ? {
+          key: "case",
+          title: (
+            <Link href={"/cases/" + made.caseId} className="timeline-link">
+              {made.caseName}
+            </Link>
+          ),
+          detail: (
+            <span className="status-pill no-dot" data-status={made.status}>
+              {CASE_STATUS_LABELS[made.status]}
+            </span>
+          ),
+          state: "done",
+        }
+      : {
+          key: "case",
+          title: intake.caseName,
+          detail: pending ? "Becomes a case when you approve" : "No case was made",
+          state: "later",
+        },
   ];
 
   return (
@@ -698,7 +706,7 @@ function DecisionPanel({
               Approve this request?
             </h2>
             <p className="mt-1.5 text-[13px] leading-5 text-[var(--color-muted)]">
-              Approving copies these answers into the case wherever a field is still empty.
+              Approving makes a case from these answers. Rejecting makes no case.
             </p>
             <div className="mt-5 flex flex-col gap-2">
               <button type="button" onClick={() => onAsk("approve")} className="btn btn-primary w-full justify-center">
@@ -715,9 +723,9 @@ function DecisionPanel({
           <div className="swap-in">
             <p className="request-label">Confirm</p>
             <h2 id="decision" className="mt-1.5 text-[19px] font-medium tracking-[-0.015em]">
-              Approve and fill the case?
+              Approve and make the case?
             </h2>
-            <p className="mt-1.5 text-[13px] leading-5 text-[var(--color-ink-2)]">Its answers are copied into the case where fields are still empty.</p>
+            <p className="mt-1.5 text-[13px] leading-5 text-[var(--color-ink-2)]">A new case is made with these answers filled in.</p>
             <div className="mt-5 flex flex-col gap-2">
               <button type="button" disabled={saving} onClick={onApprove} className="btn btn-primary w-full justify-center">
                 {saving ? "Approving…" : "Yes, approve"}
@@ -735,7 +743,7 @@ function DecisionPanel({
             <h2 id="decision" className="mt-1.5 text-[19px] font-medium tracking-[-0.015em]">
               Reject this request?
             </h2>
-            <p className="mt-1.5 text-[13px] leading-5 text-[var(--color-ink-2)]">This cannot be undone.</p>
+            <p className="mt-1.5 text-[13px] leading-5 text-[var(--color-ink-2)]">No case is made. This cannot be undone.</p>
             <div className="mt-5 flex flex-col gap-2">
               <button type="button" disabled={saving} onClick={onReject} className="btn btn-danger w-full justify-center">
                 {saving ? "Rejecting…" : "Yes, reject"}
@@ -754,6 +762,7 @@ function DecisionPanel({
 // Decided: what was chosen and when, what reached the case, and the way to it.
 function DecidedPanel({ intake, tone, applied }: { intake: Intake; tone: Tone; applied: string[] | null }) {
   const approved = intake.decision === "APPROVED";
+  const caseId = intake.caseId;
   return (
     <section aria-labelledby="decision" className="decide-card rise-in" data-decision={intake.decision}>
       {approved && (
@@ -799,19 +808,19 @@ function DecidedPanel({ intake, tone, applied }: { intake: Intake; tone: Tone; a
           </div>
         )}
 
-        {approved && (
+        {caseId && (
           <div className="mt-4 border-t border-[var(--color-frame)] pt-4">
-            <CopyLink label="Consent link" url={BORROWER_URL + "/cases/" + intake.caseId + "/consent"} />
+            <CopyLink label="Consent link" url={BORROWER_URL + "/cases/" + caseId + "/consent"} />
             <p className="mt-2 text-[13px] leading-5 text-[var(--color-muted)]">The borrower signs the consent first. Send them this link.</p>
           </div>
         )}
 
-        {approved ? (
-          <Link href={"/cases/" + intake.caseId} className="btn btn-primary group mt-5 w-full justify-center">
+        {caseId ? (
+          <Link href={"/cases/" + caseId} className="btn btn-primary group mt-5 w-full justify-center">
             Open case <Arrow />
           </Link>
         ) : (
-          <p className="mt-3 text-[13px] leading-5 text-[var(--color-muted)]">Nothing was copied into the case.</p>
+          <p className="mt-3 text-[13px] leading-5 text-[var(--color-muted)]">No case was made.</p>
         )}
       </div>
     </section>

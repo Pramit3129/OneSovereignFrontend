@@ -128,7 +128,7 @@ export function dealLabels(caseRow: Pick<Case, "dealType" | "transactionType" | 
   return labels;
 }
 
-export const CASE_STATUS_LABELS: Record<CaseStatus, string> = { NEW: "New", PROCESSING: "Processing", OLD: "Old" };
+export const CASE_STATUS_LABELS: Record<CaseStatus, string> = { OPEN: "Open", CLOSED: "Closed" };
 export const DECISION_LABELS: Record<IntakeDecision, string> = { PENDING: "Pending", APPROVED: "Approved", REJECTED: "Rejected" };
 
 // Short form, for badges.

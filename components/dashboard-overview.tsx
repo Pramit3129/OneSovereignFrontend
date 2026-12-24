@@ -126,7 +126,7 @@ export function DashboardOverview() {
               <GlideList className="-mx-3">
                 <ul className="stagger">
                   {pending.slice(0, 4).map((row, index) => (
-                    <li key={row.caseId} style={{ "--i": index } as React.CSSProperties}>
+                    <li key={row.intakeId} style={{ "--i": index } as React.CSSProperties}>
                       <PendingRow row={row} accent={ACCENTS[index % ACCENTS.length]} />
                     </li>
                   ))}
@@ -222,9 +222,8 @@ function SectionHead({
 
 type Status = Case["status"];
 const STATUS_ORDER: { status: Status; label: string; color: string }[] = [
-  { status: "NEW", label: "New", color: INK },
-  { status: "PROCESSING", label: "Processing", color: ART.green },
-  { status: "OLD", label: "Old", color: "#cfccc6" },
+  { status: "OPEN", label: "Open", color: ART.green },
+  { status: "CLOSED", label: "Closed", color: "#cfccc6" },
 ];
 
 function AtAGlance({
@@ -242,10 +241,8 @@ function AtAGlance({
   const tally = (status: Status) => cases?.filter((row) => row.status === status).length ?? 0;
   const chatbot = cases?.filter((row) => row.borrowerId).length ?? 0;
   const nextDays = next ? Math.round((new Date(next.completionDate!).getTime() - today) / DAY) : null;
-  const rest = [
-    tally("PROCESSING") > 0 ? tally("PROCESSING") + " being read" : "",
-    tally("NEW") > 0 ? tally("NEW") + " new" : "",
-  ].filter(Boolean);
+  // Only worth saying once some are closed; until then every case is open.
+  const rest = tally("CLOSED") > 0 ? [tally("OPEN") + " open", tally("CLOSED") + " closed"] : [];
 
   return (
     <section
@@ -276,7 +273,7 @@ function AtAGlance({
       {/* What needs you: four figures, split from the files by one hairline. Same columns as the row
           below, so the figures stand right above the warm aside and share its left edge. */}
       <div className="grid grid-cols-2 gap-x-6 gap-y-8 border-t border-[var(--color-frame)] pt-8 lg:border-t-0 lg:border-l lg:py-1 lg:pl-6">
-        <Figure href="/cases?status=PROCESSING" label="Being read" value={cases === null ? null : tally("PROCESSING")} note={total ? Math.round((tally("PROCESSING") / total) * 100) + "% of cases" : "No cases yet"} />
+        <Figure href="/cases?status=OPEN" label="Open cases" value={cases === null ? null : tally("OPEN")} note={total ? "Still being worked on" : "No cases yet"} />
         <Figure
           href="/requests"
           label="Waiting for you"
@@ -297,7 +294,7 @@ function AtAGlance({
 }
 
 // Every case as a small sheet of paper on a shelf, grouped by status, the way the files sit on a
-// desk. A sheet lifts toward the pointer and names its case; the ones being read carry a scan line.
+// desk. A sheet lifts toward the pointer and names its case; closed ones are drawn lighter.
 // Each sheet opens its case. Slight, fixed tilts keep the stack hand-placed rather than gridded.
 const TILTS = [-2.5, 1.5, -1, 2, -0.5, 1, -1.8, 0.6];
 const SHELF_MAX = 14;
@@ -329,7 +326,6 @@ function CaseShelf({ cases }: { cases: Case[] }) {
                       <rect x="5.5" y="7" width="9" height="3.2" rx="1.6" fill="var(--tab)" />
                       <path d="M5.5 16h19M5.5 21h19M5.5 26h12" stroke="var(--sheet-ink)" strokeOpacity=".28" strokeWidth="1.3" strokeLinecap="round" />
                     </svg>
-                    {group.status === "PROCESSING" && <span className="sheet-scan" aria-hidden="true" />}
                     <span className="sheet-tip" role="tooltip">
                       {row.caseName}
                     </span>
@@ -518,7 +514,7 @@ function PendingRow({ row, accent }: { row: Intake; accent: string }) {
   const name = borrowerNameOf(row);
   const place = [row.propertyCity, row.propertyProvince].filter(Boolean).join(", ");
   return (
-    <Link href={"/requests/" + row.caseId} className="data-row group flex items-center gap-3 px-3 py-2.5">
+    <Link href={"/requests/" + row.intakeId} className="data-row group flex items-center gap-3 px-3 py-2.5">
       <span
         className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[12px] font-semibold text-white uppercase"
         style={{ background: accent }}

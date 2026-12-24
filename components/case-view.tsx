@@ -51,6 +51,7 @@ import {
 import { CompletionDateField } from "./completion-date-field";
 import { DealDetails } from "./deal/deal-details";
 import { LoanFigures } from "./deal/loan-figures";
+import { CloseCaseButton } from "./close-case";
 import { DeleteCaseButton } from "./delete-case";
 import { type DocState, DocumentBlock } from "./document-block";
 import { DocumentRequests } from "./document-requests";
@@ -643,6 +644,7 @@ export function CaseView() {
               <span className="sm:hidden">
                 <CaseStatus read={documentsDone} total={documentsTotal} busy={anyUploadRunning} />
               </span>
+              <CloseCaseButton caseRow={caseRow} disabled={anyUploadRunning} onSaved={setCaseRow} />
               <DeleteCaseButton
                 caseId={caseRow.caseId}
                 caseName={caseRow.caseName}

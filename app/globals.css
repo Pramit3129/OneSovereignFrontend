@@ -2265,15 +2265,15 @@ li + li > .data-row:first-child {
     transform: translateY(-10px);
   }
 }
-/* Old cases: lighter ink, but still opaque paper, so overlapping sheets cover each other. */
+/* Closed cases: lighter ink, but still opaque paper, so overlapping sheets cover each other. */
 .sheet {
   --sheet-ink: #1f1e1d;
 }
-.sheet[data-status="OLD"] {
+.sheet[data-status="CLOSED"] {
   --sheet-ink: #a8a59f;
 }
-.sheet[data-status="OLD"]:hover,
-.sheet[data-status="OLD"]:focus-visible {
+.sheet[data-status="CLOSED"]:hover,
+.sheet[data-status="CLOSED"]:focus-visible {
   --sheet-ink: #1f1e1d;
 }
 .sheet:hover,
@@ -2289,33 +2289,6 @@ li + li > .data-row:first-child {
 }
 .sheet:focus-visible {
   outline-offset: 3px;
-}
-
-/* A sheet being read: a green line passes down the page, like the scanner in the hero. */
-.sheet-scan {
-  position: absolute;
-  left: 5px;
-  right: 6px;
-  top: 15px;
-  height: 1.5px;
-  border-radius: 9999px;
-  background: var(--color-art-green);
-  box-shadow: 0 0 6px 1px rgba(47, 158, 110, 0.45);
-  animation: sheet-scan 2.6s var(--ease-out-soft) infinite;
-}
-@keyframes sheet-scan {
-  0% {
-    transform: translateY(0);
-    opacity: 0;
-  }
-  15%,
-  80% {
-    opacity: 1;
-  }
-  100% {
-    transform: translateY(24px);
-    opacity: 0;
-  }
 }
 
 /* The case name, above the lifted sheet. */
@@ -2537,28 +2510,15 @@ li + li > .data-row:first-child {
   border-radius: 9999px;
   background: #b4b1ab;
 }
-.status-pill[data-status="NEW"] {
-  background: var(--color-ink);
-  color: #fff;
-}
-.status-pill[data-status="NEW"] .status-pill-dot {
-  background: #fff;
-}
-.status-pill[data-status="PROCESSING"] {
+.status-pill[data-status="OPEN"] {
   background: #e8f4ee;
   color: #1e6b48;
 }
-.status-pill[data-status="PROCESSING"] .status-pill-dot {
+.status-pill[data-status="OPEN"] .status-pill-dot {
   background: #2f9e6a;
-  animation: pill-breathe 1.8s ease-in-out infinite;
 }
-.status-pill[data-status="OLD"] {
+.status-pill[data-status="CLOSED"] {
   color: var(--color-muted);
-}
-@keyframes pill-breathe {
-  50% {
-    box-shadow: 0 0 0 3px rgba(47, 158, 106, 0.18);
-  }
 }
 /* Footer: Notion's quiet "+ New" row and the count. */
 .db-foot {
@@ -2588,9 +2548,6 @@ li + li > .data-row:first-child {
   transform: scale(0.97);
 }
 @media (prefers-reduced-motion: reduce) {
-  .status-pill[data-status="PROCESSING"] .status-pill-dot {
-    animation: none;
-  }
   .view-tabs-bar {
     transition: none;
   }

@@ -245,16 +245,18 @@ export function listIntakes(decision?: IntakeDecision) {
   return requestUrl<Intake[]>(API_URL + "/intakes" + query);
 }
 
-export function getIntake(caseId: string) {
-  return requestUrl<Intake>(API_URL + "/intakes/" + caseId);
+export function getIntake(intakeId: string) {
+  return requestUrl<Intake>(API_URL + "/intakes/" + intakeId);
 }
 
-export function approveIntake(caseId: string) {
-  return requestUrl<ApproveResult>(API_URL + "/intakes/" + caseId + "/approve", { method: "POST" });
+// Makes the case from the request.
+export function approveIntake(intakeId: string) {
+  return requestUrl<ApproveResult>(API_URL + "/intakes/" + intakeId + "/approve", { method: "POST" });
 }
 
-export function rejectIntake(caseId: string) {
-  return requestUrl<Intake>(API_URL + "/intakes/" + caseId + "/reject", { method: "POST" });
+// No case is made.
+export function rejectIntake(intakeId: string) {
+  return requestUrl<Intake>(API_URL + "/intakes/" + intakeId + "/reject", { method: "POST" });
 }
 
 // Extra guidance for errors that mean an earlier step is missing.

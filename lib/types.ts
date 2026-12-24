@@ -31,7 +31,8 @@ export type BuilderProject = {
   value: number | null;
 };
 
-export type CaseStatus = "NEW" | "OLD" | "PROCESSING";
+// OPEN: still being worked on (every case starts here). CLOSED: the broker is done with it.
+export type CaseStatus = "OPEN" | "CLOSED";
 
 export type Case = {
   caseId: string;
@@ -231,7 +232,11 @@ export type IntakeBorrower = {
 
 // Every fact may be null: the borrower has not said it.
 export type Intake = {
-  caseId: string;
+  intakeId: string;
+  // The case made when the broker approved it. Null while pending, and stays null when rejected.
+  caseId: string | null;
+  // The name the case gets (or got) on approval.
+  caseName: string;
   borrowerId: string;
   decision: IntakeDecision;
   decidedAt: string | null;
@@ -266,7 +271,7 @@ export type Intake = {
   outcome: IntakeOutcome | null;
   outcomeReason: string | null;
   borrower: IntakeBorrower;
-  case: { caseId: string; caseName: string; status: CaseStatus };
+  case: { caseId: string; caseName: string; status: CaseStatus } | null;
 };
 
 export type ApproveResult = { intake: Intake; applied: string[] };

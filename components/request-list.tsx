@@ -87,7 +87,7 @@ export function RequestList() {
   const shown = (intakes ?? []).filter(
     (row) =>
       needle === "" ||
-      [borrowerNameOf(row), row.case.caseName, row.propertyCity ?? "", row.propertyProvince ?? ""].some((text) => text.toLowerCase().includes(needle)),
+      [borrowerNameOf(row), row.caseName, row.propertyCity ?? "", row.propertyProvince ?? ""].some((text) => text.toLowerCase().includes(needle)),
   );
   // When the inbox is empty, the last few decisions keep the page useful: what you just handled.
   const recent =
@@ -246,7 +246,7 @@ function RequestTable({ rows, muted = false }: { rows: Intake[]; muted?: boolean
       <GlideList variant="table" className="db-body">
         <div role="rowgroup" className="stagger">
           {rows.map((row, index) => (
-            <RequestRow key={row.caseId} row={row} index={index} />
+            <RequestRow key={row.intakeId} row={row} index={index} />
           ))}
         </div>
       </GlideList>
@@ -275,7 +275,7 @@ function RequestRow({ row, index }: { row: Intake; index: number }) {
   return (
     <Link
       role="row"
-      href={"/requests/" + row.caseId}
+      href={"/requests/" + row.intakeId}
       style={{ "--i": index } as React.CSSProperties}
       className={"data-row group flex flex-col gap-2 px-3 py-3 " + REQUEST_COLUMNS}
     >
@@ -291,7 +291,7 @@ function RequestRow({ row, index }: { row: Intake; index: number }) {
           </span>
           <span className="min-w-0">
             <span className="block truncate text-[14px] font-medium">{borrowerName}</span>
-            <span className="block truncate text-[12px] text-[var(--color-muted)]">{row.case.caseName}</span>
+            <span className="block truncate text-[12px] text-[var(--color-muted)]">{row.caseName}</span>
           </span>
         </span>
         <span className="md:hidden">{status}</span>
