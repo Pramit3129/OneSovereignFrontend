@@ -7,6 +7,7 @@ import { BORROWER_URL } from "@/lib/api";
 import { formatLocalDate } from "@/lib/format";
 import type { CaseDocuments } from "@/lib/types";
 
+import { ConsentRecords } from "./consent-records";
 import { chosenRequests, useRequestDraft } from "./document-requests";
 import { ART, DocArt, type DocKind } from "./landing-art";
 import { Monogram } from "./monogram";
@@ -125,6 +126,13 @@ export function BorrowerPanel({ data, onPreview }: { data: CaseDocuments; onPrev
           />
         </dl>
       </section>
+
+      <ConsentRecords
+        caseId={data.caseId}
+        consentDocumentId={consent?.documentId ?? null}
+        documentIds={new Set(data.documents.map((document) => document.documentId))}
+        onPreview={onPreview}
+      />
 
       <section aria-labelledby="links-title" className="mt-12">
         <h2 id="links-title" className="text-[15px] font-semibold">

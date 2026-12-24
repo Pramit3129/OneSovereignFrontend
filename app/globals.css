@@ -4048,3 +4048,83 @@ li + li > .data-row:first-child {
     transition: none;
   }
 }
+
+/* Signed consent: a list row, then its signing record behind a disclosure. */
+.consent-record + .consent-record {
+  margin-top: 0.25rem;
+}
+.consent-warning {
+  margin: 0.25rem 0 0.5rem;
+  border-radius: 12px;
+  background: #fdf0ee;
+  padding: 0.625rem 0.875rem;
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+  color: #b3261e;
+}
+.consent-details {
+  margin: 0 0 0.5rem 2.875rem;
+}
+.consent-details summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  border-radius: 6px;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--color-ink-2);
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+}
+.consent-details summary::-webkit-details-marker {
+  display: none;
+}
+.consent-details summary::before {
+  content: "";
+  width: 0.625rem;
+  height: 0.625rem;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none'%3E%3Cpath d='M6 4l4 4-4 4' stroke='%239b9a97' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
+  transition: transform 150ms var(--ease-out-soft);
+}
+.consent-details[open] summary::before {
+  transform: rotate(90deg);
+}
+.consent-details summary:hover {
+  color: var(--color-ink);
+}
+.consent-facts {
+  display: grid;
+  grid-template-columns: minmax(8rem, auto) minmax(0, 1fr);
+  gap: 0.375rem 1.25rem;
+  margin-top: 0.75rem;
+  border-radius: 12px;
+  background: var(--color-warm-2);
+  padding: 0.875rem 1rem;
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+}
+.consent-facts dt {
+  color: var(--color-muted);
+}
+.consent-facts dd {
+  min-width: 0;
+  color: var(--color-ink-2);
+}
+@media (max-width: 639px) {
+  .consent-details {
+    margin-left: 0;
+  }
+  .consent-facts {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.125rem;
+  }
+  .consent-facts dd {
+    margin-bottom: 0.375rem;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .consent-details summary::before {
+    transition: none;
+  }
+}

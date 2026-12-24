@@ -7,6 +7,7 @@ import type {
   CaseDocuments,
   CaseUpdate,
   ConsentEmailResult,
+  ConsentRecords,
   DocumentPreview,
   DocumentRequest,
   DocumentType,
@@ -203,6 +204,11 @@ export function deleteDocument(caseId: string, documentId: string) {
 
 export function getDocumentPreview(caseId: string, documentId: string) {
   return requestUrl<DocumentPreview>(caseUrl(caseId) + "/documents/" + documentId + "/preview");
+}
+
+// Every consent signature on the case, newest first, each checked again by the server.
+export function getConsentRecords(caseId: string) {
+  return requestUrl<ConsentRecords>(caseUrl(caseId) + "/consent");
 }
 
 // Starts reading in the background; poll getCaseDocuments until `running` is false.

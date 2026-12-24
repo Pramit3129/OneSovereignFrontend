@@ -189,6 +189,11 @@ export function formatLocalDate(iso: string): string {
   return new Date(iso).toLocaleDateString("en-CA", { year: "numeric", month: "short", day: "numeric" });
 }
 
+// The same, with the time: "Dec 24, 2026, 12:18 p.m.".
+export function formatLocalDateTime(iso: string): string {
+  return new Date(iso).toLocaleString("en-CA", { dateStyle: "medium", timeStyle: "short" });
+}
+
 // "just now", "5 min ago", "3 h ago", "2 d ago", then the date.
 export function formatTimeAgo(iso: string): string {
   const minutes = Math.floor((Date.now() - new Date(iso).getTime()) / 60000);

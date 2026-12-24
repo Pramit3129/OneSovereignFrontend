@@ -345,6 +345,38 @@ export type CaseDocuments = {
 
 export type DocumentPreview = { url: string; mimeType: string; filename: string };
 
+// Checked again by the server on every load. False: that part changed after signing. pdf is null
+// when storage could not be read.
+export type ConsentChecks = { form: boolean; signature: boolean; record: boolean; pdf: boolean | null; seal: boolean };
+
+// One signature the borrower made on the consent page, with its full signing record.
+export type ConsentRecord = {
+  consentId: string;
+  // The case's PDF of it. Null once that document was deleted; the record stays.
+  documentId: string | null;
+  caseName: string;
+  formVersion: string;
+  formSha256: string;
+  acceptedStatements: string[];
+  // The name the borrower typed, and the account they were signed in to.
+  signerName: string;
+  accountName: string;
+  accountEmail: string;
+  accountPhone: string;
+  signatureMethod: "DRAWN" | "TYPED";
+  signatureSha256: string;
+  signedAt: string;
+  ipAddress: string | null;
+  userAgent: string | null;
+  timeZone: string | null;
+  recordSha256: string;
+  pdfSha256: string;
+  verified: boolean;
+  checks: ConsentChecks;
+};
+
+export type ConsentRecords = { caseId: string; records: ConsentRecord[] };
+
 export type Notification = {
   notificationId: string;
   caseId: string;
