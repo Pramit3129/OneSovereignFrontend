@@ -801,24 +801,372 @@ body {
   transform: rotate(-4deg) translateY(-1px);
 }
 
-/* A group (row) of the "All files" list lights up while a card or a file is dragged over it. The ring
-   is inset, so it stays inside the list's frame; the end rows follow the frame's corners. */
-.doc-group {
+/* ---------- All files ---------- */
+/*
+ * The section reads like the Documents list: a block per document, parted by hairlines, each with
+ * its drawing. Above it, one warm panel (the overview's key-figures surface) says where reading
+ * stands and holds the one next step. A document's files sit under its title in a hairline frame.
+ */
+.files-status {
+  display: flex;
+  min-height: 4.75rem;
+  align-items: center;
+  padding: 0.875rem 0.875rem 0.875rem 1.125rem;
+  border-radius: 16px;
+  background: var(--color-warm-2);
+}
+.files-status-body {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1rem;
+}
+.files-mark {
+  display: inline-flex;
+  width: 1.25rem;
+  height: 1.25rem;
+  flex-shrink: 0;
+  margin-top: 2px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+}
+.files-mark[data-tone="done"] {
+  background: #3ba676;
+  color: #fff;
+}
+.files-mark[data-tone="failed"] {
+  background: #b3261e;
+  color: #fff;
+}
+.files-mark[data-tone="todo"] {
+  box-shadow: inset 0 0 0 1.5px #f2994a;
+}
+.files-mark[data-tone="todo"]::after {
+  content: "";
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 9999px;
+  background: #f2994a;
+}
+.files-mark[data-tone="empty"] {
+  border: 1.5px dashed #c9c7c2;
+}
+.files-mark[data-tone="busy"] {
+  border: 2px solid rgba(0, 0, 0, 0.1);
+  border-top-color: var(--color-ink);
+}
+
+.file-list {
+  border: 1px solid var(--color-frame);
+  border-radius: 12px;
+  background: #fff;
+}
+.file-row {
+  display: flex;
+  flex-wrap: wrap;
+  min-height: 3.5rem;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  padding: 0.5rem 0.5rem 0.5rem 0.375rem;
   transition:
     background-color 150ms var(--ease-out-soft),
+    opacity 150ms var(--ease-out-soft);
+}
+.file-row + .file-row {
+  border-top: 1px solid var(--color-frame);
+}
+.file-row:first-child {
+  border-top-left-radius: 11px;
+  border-top-right-radius: 11px;
+}
+.file-row:last-child {
+  border-bottom-left-radius: 11px;
+  border-bottom-right-radius: 11px;
+}
+.file-row:hover {
+  background: var(--color-warm-2);
+}
+.file-row[draggable="true"] {
+  cursor: grab;
+}
+.file-row[draggable="true"]:active {
+  cursor: grabbing;
+}
+/* Picked up: the row stays in place, faded, while its copy follows the pointer. */
+.file-row[data-lifted="true"] {
+  opacity: 0.4;
+}
+/* The grip says the row can be dragged; it firms up under the pointer. */
+.file-grip {
+  display: flex;
+  width: 0.875rem;
+  flex-shrink: 0;
+  justify-content: center;
+  color: var(--color-faint);
+  opacity: 0.55;
+  transition: opacity 150ms var(--ease-out-soft);
+}
+.file-row:hover .file-grip {
+  opacity: 1;
+}
+.file-row:not([draggable="true"]) .file-grip {
+  visibility: hidden;
+}
+.file-badge {
+  position: relative;
+  display: flex;
+  flex-shrink: 0;
+  transition: transform 300ms var(--ease-spring);
+}
+.file-row:hover .file-badge {
+  transform: rotate(-4deg) translateY(-1px);
+}
+.file-badge-ext {
+  position: absolute;
+  right: 0;
+  bottom: 6px;
+  left: 0;
+  text-align: center;
+  font-size: 8px;
+  line-height: 1;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--color-ink-2);
+}
+/* The name opens the preview: it reads as text, and underlines under the pointer. */
+.file-name {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-color: transparent;
+  text-underline-offset: 3px;
+  transition: text-decoration-color 150ms var(--ease-out-soft);
+}
+.file-name:hover {
+  text-decoration-color: rgba(0, 0, 0, 0.3);
+}
+.file-delete:hover {
+  background: rgba(179, 38, 30, 0.08);
+  color: #b3261e;
+}
+@media (prefers-reduced-motion: reduce) {
+  .file-row:hover .file-badge {
+    transform: none;
+  }
+}
+
+/* ---------- Deal details ---------- */
+/*
+ * Each part of the deal is a grouped list, as in the Settings app: one hairline card, a row per
+ * value, rows parted by hairlines inset from the card's edge. The label (and what the value is for)
+ * is on the left; the value is a soft filled input on the right, so it reads as editable without
+ * a box of lines around every field. "Not set" marks what is missing.
+ */
+.form-caption {
+  margin: 0 0 0.5rem 0.25rem;
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+  font-weight: 500;
+  color: var(--color-muted);
+}
+.form-group {
+  border: 1px solid var(--color-frame);
+  border-radius: 14px;
+  background: #fff;
+}
+/* A card that holds several groups (a property, the applicants): each group opens with a quiet
+   warm band carrying its name, ruled off from the rows above and below. */
+.form-subhead {
+  padding: 0.4375rem 1rem;
+  border-top: 1px solid var(--color-frame);
+  border-bottom: 1px solid var(--color-frame);
+  background: var(--color-warm-2);
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+  font-weight: 600;
+  color: var(--color-muted);
+}
+.form-subgroup:first-child .form-subhead {
+  border-top: 0;
+  border-radius: 13px 13px 0 0;
+}
+.form-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.5rem;
+  padding: 0.75rem 1rem;
+}
+.form-row + .form-row::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 1rem;
+  left: 1rem;
+  height: 1px;
+  background: var(--color-frame);
+}
+@media (min-width: 640px) {
+  .form-row {
+    grid-template-columns: minmax(0, 1fr) minmax(13rem, 21rem);
+    align-items: center;
+    column-gap: 1.5rem;
+  }
+  .form-row.form-row-stack {
+    grid-template-columns: minmax(0, 1fr);
+    align-items: stretch;
+  }
+}
+.form-label {
+  display: block;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  font-weight: 500;
+  color: var(--color-ink-2);
+}
+.form-hint {
+  margin-top: 0.125rem;
+  font-size: 0.75rem;
+  line-height: 1.125rem;
+  color: var(--color-muted);
+}
+/* Typed but not saved: a dot in the row's margin, beside the label. */
+.form-row[data-changed="true"]::after {
+  content: "";
+  position: absolute;
+  top: calc(0.75rem + 0.625rem - 3px);
+  left: 0.4375rem;
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  background: #f2994a;
+}
+@media (min-width: 640px) {
+  .form-row:not(.form-row-stack)[data-changed="true"]::after {
+    top: calc(50% - 3px);
+  }
+}
+
+.prop-input {
+  display: block;
+  width: 100%;
+  height: 2.25rem;
+  padding: 0 0.75rem;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: var(--color-warm);
+  font-size: 0.9375rem;
+  color: var(--color-ink);
+  transition:
+    background-color 150ms var(--ease-out-soft),
+    border-color 150ms var(--ease-out-soft),
     box-shadow 150ms var(--ease-out-soft);
 }
-.doc-group:first-child {
-  border-top-left-radius: 15px;
-  border-top-right-radius: 15px;
+.prop-input::placeholder {
+  color: var(--color-faint);
 }
-.doc-group:last-child {
-  border-bottom-left-radius: 15px;
-  border-bottom-right-radius: 15px;
+.prop-input[data-empty="true"] {
+  color: var(--color-faint);
 }
-.doc-group[data-drag="true"] {
-  background: var(--color-warm);
-  box-shadow: inset 0 0 0 2px var(--color-ink);
+.prop-input:hover {
+  background: #f0efed;
+}
+.prop-input:focus {
+  outline: none;
+  border-color: rgba(0, 0, 0, 0.45);
+  background: #fff;
+  color: var(--color-ink);
+  box-shadow: 0 0 0 4px rgba(0, 0, 0, 0.06);
+}
+.prop-input:user-invalid {
+  border-color: #b3261e;
+  box-shadow: 0 0 0 4px rgba(179, 38, 30, 0.1);
+}
+.prop-input:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+.prop-input.select {
+  padding-right: 2.25rem;
+  background-position: right 0.75rem center;
+}
+textarea.prop-input {
+  height: auto;
+  min-height: 4rem;
+  max-height: 20rem;
+  padding: 0.5rem 0.75rem;
+  line-height: 1.375rem;
+  resize: vertical;
+  field-sizing: content;
+}
+.prop-input::-webkit-calendar-picker-indicator {
+  opacity: 0.45;
+  cursor: pointer;
+  transition: opacity 150ms var(--ease-out-soft);
+}
+.prop-input:hover::-webkit-calendar-picker-indicator,
+.prop-input:focus::-webkit-calendar-picker-indicator {
+  opacity: 0.85;
+}
+/* No spinner arrows: they crowd the "%" and nobody steps an LTV by 0.01. */
+.prop-input::-webkit-inner-spin-button,
+.prop-input::-webkit-outer-spin-button {
+  margin: 0;
+  appearance: none;
+}
+.prop-input[type="number"] {
+  appearance: textfield;
+}
+.prop-affix {
+  position: absolute;
+  top: 0;
+  display: flex;
+  height: 2.25rem;
+  align-items: center;
+  font-size: 0.9375rem;
+  color: var(--color-muted);
+  pointer-events: none;
+}
+.prop-affix-start {
+  left: 0.75rem;
+}
+.prop-affix-end {
+  right: 0.75rem;
+}
+.prop-number[data-money="true"] .prop-input {
+  padding-left: 1.625rem;
+}
+.prop-number[data-percent="true"] .prop-input {
+  padding-right: 2rem;
+}
+/* Empty and not being typed in: no "$" or "%", and "Not set" lines up with the other rows. */
+.prop-number[data-empty="true"]:not(:focus-within) .prop-affix {
+  visibility: hidden;
+}
+.prop-number[data-money="true"][data-empty="true"]:not(:focus-within) .prop-input {
+  padding-left: 0.75rem;
+}
+/* The loan figures: columns parted by hairlines (stacked on a phone, side by side above it). */
+.loan-figure + .loan-figure {
+  border-top: 1px solid var(--color-line);
+}
+@media (min-width: 640px) {
+  .loan-figure + .loan-figure {
+    border-top: 0;
+    border-left: 1px solid var(--color-line);
+  }
+}
+.progress-ring {
+  transition: stroke-dashoffset 500ms var(--ease-spring);
 }
 
 /* Drop area: dashed hairline, warms on hover, firms up while dragging. */

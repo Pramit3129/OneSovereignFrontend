@@ -270,7 +270,7 @@ export const ERROR_HINTS: Record<string, string> = {
   upload_missing: "Add the file again.",
   too_many_documents: "Delete one of them first.",
   pipeline_running: "Wait for it to finish, then try again.",
-  nothing_to_run: "Add a document, or use Restart all to read them again.",
+  nothing_to_run: "Add a document, or choose Read all again.",
   consent_locked: "The consent cannot be moved or added by the broker.",
 };
 

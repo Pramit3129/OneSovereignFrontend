@@ -948,9 +948,13 @@ export function CaseView() {
         <SectionHeader
           id="deal-title"
           title="Deal details"
-          description="Type or correct any value. The loan and LTV are calculated from what is saved."
+          description={
+            "Everything a " +
+            LOAN_TYPE_LABELS[loanTypeOf(caseRow)].toLowerCase() +
+            " loan uses. Type or correct any value: the loan and LTV are worked out again from what is saved."
+          }
         />
-        <div className="mt-8 flex flex-col gap-6">
+        <div className="mt-8 flex flex-col gap-12">
           {summaryError && <p className="text-sm text-[#b3261e]">The loan could not be calculated: {summaryError}</p>}
           {summary && <LoanFigures summary={summary} />}
           <DealDetails

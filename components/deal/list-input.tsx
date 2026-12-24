@@ -27,7 +27,7 @@ export function ListInput({ field, rows, onChange }: Props) {
       {rows.map((row, index) => (
         <div
           key={index}
-          className="flex flex-col gap-2 rounded-[10px] border border-[var(--color-frame)] bg-[var(--color-warm-2)] p-3 sm:flex-row sm:items-end"
+          className="flex flex-col gap-2 rounded-[10px] bg-[var(--color-warm-2)] p-3 sm:flex-row sm:items-end"
         >
           {columns.map((column) => (
             <label key={column.name} className="flex min-w-0 flex-1 flex-col gap-1 text-xs text-[var(--color-muted)]">
@@ -50,7 +50,11 @@ export function ListInput({ field, rows, onChange }: Props) {
           </button>
         </div>
       ))}
-      <button type="button" onClick={() => onChange([...rows, emptyRow(columns)])} className="btn btn-secondary btn-sm self-start">
+      {rows.length === 0 && <p className="text-sm text-[var(--color-faint)]">None yet.</p>}
+      <button type="button" onClick={() => onChange([...rows, emptyRow(columns)])} className="btn btn-ghost btn-sm -ml-3 self-start">
+        <svg viewBox="0 0 16 16" width="12" height="12" fill="none" aria-hidden="true">
+          <path d="M8 3.5v9M3.5 8h9" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+        </svg>
         {field.addLabel}
       </button>
     </div>

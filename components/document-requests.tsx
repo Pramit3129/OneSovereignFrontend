@@ -83,7 +83,7 @@ function sameRequests(a: DocumentRequest[], b: DocumentRequest[]): boolean {
 }
 
 // The overview's drawing for each document, so a row reads the same here as there.
-const KIND: Partial<Record<DocumentType, DocKind>> = {
+export const DOCUMENT_KIND: Partial<Record<DocumentType, DocKind>> = {
   APPLICATION: "applications",
   CREDIT_BUREAU: "credit",
   ANNUAL_INCOME: "income",
@@ -201,7 +201,7 @@ export function DocumentRequests({
           const request = chosen.find((item) => item.type === type);
           const label = DOCUMENT_TYPE_LABELS[type];
           const files = fileCounts.get(type) ?? 0;
-          const kind = KIND[type];
+          const kind = DOCUMENT_KIND[type];
           return (
             <li key={type} className="list-row ask-row" data-on={request ? true : undefined}>
               <label className="ask-main">

@@ -130,12 +130,19 @@ const MORTGAGES: Field = {
   ],
 };
 
+// A property's values in small groups, so a long list reads in parts: where it is, what it is
+// worth, what it costs, and the building itself.
 export const PROPERTY_GROUPS: FieldGroup[] = [
   {
-    title: "Property",
+    title: "Address",
     fields: [
       { name: "proposedAddress", label: "Property address", kind: "text", required: true },
       { name: "legalAddress", label: "Legal address", kind: "text" },
+    ],
+  },
+  {
+    title: "Valuation",
+    fields: [
       { name: "appraiser", label: "Appraiser (valuation method)", kind: "text" },
       { name: "valuation", label: "Valuation as is", kind: "money" },
       { name: "asCompletedValue", label: "Valuation as completed", kind: "money" },
@@ -151,8 +158,18 @@ export const PROPERTY_GROUPS: FieldGroup[] = [
         ],
       },
       { name: "landValue", label: "Land-only value", kind: "money", types: CONSTRUCTION },
+    ],
+  },
+  {
+    title: "Purchase",
+    fields: [
       { name: "purchasePrice", label: "Purchase price", kind: "money", types: HAS_PRICE },
       { name: "depositGiven", label: "Deposit given", kind: "money", types: HAS_PRICE },
+    ],
+  },
+  {
+    title: "The building",
+    fields: [
       { name: "lotSize", label: "Lot size (sq ft)", kind: "decimal" },
       { name: "livingSpace", label: "Living space (sq ft)", kind: "decimal" },
       { name: "yearBuilt", label: "Year built", kind: "integer" },

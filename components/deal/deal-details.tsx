@@ -5,11 +5,13 @@
 import { useState } from "react";
 
 import { errorMessage, updateApplication, updateCase, updateProperty } from "@/lib/api";
-import { LOAN_TYPE_LABELS, loanTypeOf } from "@/lib/format";
+import { loanTypeOf } from "@/lib/format";
 import type { Application, Case, Property } from "@/lib/types";
 
+import { goToSection, sectionClick } from "../case-sections";
+import { DocArt, type DocKind } from "../landing-art";
 import { useToast } from "../toast-provider";
-import { FieldGrid } from "./field-grid";
+import { FieldGrid, filledCount } from "./field-grid";
 import {
   APPLICANT_FIELDS,
   CASE_GROUPS,
@@ -106,93 +108,215 @@ export function DealDetails({ caseRow, properties, applications, onCaseSaved, on
     }
   }
 
+  const state = saving ? "saving" : changed > 0 ? "unsaved" : "saved";
+  const progress = (fields: Field[], row: object, id: string) => ({ filled: filledCount(fields, row, edits[id]), total: fields.length });
+
   return (
-    <form onSubmit={save} className="flex flex-col gap-4">
+    <form onSubmit={save}>
       {/* Locked while saving, so nothing typed meanwhile is thrown away. */}
-      <fieldset disabled={saving} className="flex min-w-0 flex-col gap-4">
-        <p className="text-sm text-[var(--color-muted)]">Fields for a {LOAN_TYPE_LABELS[loanType].toLowerCase()} loan.</p>
+      <fieldset disabled={saving} className="flex min-w-0 flex-col gap-12">
         {CASE_GROUPS.map((group) => {
           const fields = fieldsFor(group.fields, loanType);
           if (fields.length === 0) return null;
           return (
-            <Card key={group.title} title={group.title}>
+            <Section
+              key={group.title}
+              id={"deal-" + group.title.toLowerCase().replace(/\W+/g, "-")}
+              title={group.title}
+              art={SECTION_ART[group.title]}
+              progress={progress(fields, caseRow, caseRow.caseId)}
+            >
               <FieldGrid
                 fields={fields}
                 row={caseRow}
                 edits={edits[caseRow.caseId] ?? {}}
                 onEdit={(name, draft) => edit(caseRow.caseId, name, draft)}
               />
-            </Card>
+            </Section>
           );
         })}
 
         {properties.length === 0 && (
-          <Card title="Property">
-            <p className="text-sm text-[var(--color-muted)]">Read the appraisal first to add the property.</p>
-          </Card>
+          <Section id="deal-property" title="Property" art="appraisal" note="Added when the appraisal is read">
+            <div className="form-group flex flex-wrap items-center justify-between gap-3 px-4 py-3.5">
+              <p className="text-sm text-[var(--color-muted)]">Upload the appraisal and its address and values fill in here.</p>
+              <a href="#doc-appraisal" onClick={sectionClick("doc-appraisal", goToSection)} className="btn btn-secondary btn-sm">
+                Go to the appraisal
+              </a>
+            </div>
+          </Section>
         )}
-        {properties.map((property) => (
-          <Card key={property.propertyId} title={property.proposedAddress}>
-            {propertyGroups(property).map((group) => (
-              <div key={group.title} className="mt-6 first:mt-0">
-                <h4 className="eyebrow mb-3 uppercase">{group.title}</h4>
-                <FieldGrid
-                  fields={group.fields}
-                  row={property}
-                  edits={edits[property.propertyId] ?? {}}
-                  onEdit={(name, draft) => edit(property.propertyId, name, draft)}
-                />
+        {properties.map((property, index) => {
+          const groups = propertyGroups(property);
+          return (
+            <Section
+              key={property.propertyId}
+              id={"deal-property-" + index}
+              title={properties.length > 1 ? "Property " + (index + 1) : "Property"}
+              art="appraisal"
+              note={property.proposedAddress}
+              progress={progress(
+                groups.flatMap((group) => group.fields),
+                property,
+                property.propertyId,
+              )}
+            >
+              {/* One card for the whole property, as for the loan; its groups are bands inside it. */}
+              <div className="form-group">
+                {groups.map((group) => (
+                  <FieldGrid
+                    key={group.title}
+                    caption={group.title}
+                    bare
+                    fields={group.fields}
+                    row={property}
+                    edits={edits[property.propertyId] ?? {}}
+                    onEdit={(name, draft) => edit(property.propertyId, name, draft)}
+                  />
+                ))}
               </div>
-            ))}
-          </Card>
-        ))}
+            </Section>
+          );
+        })}
 
         {applications.length > 0 && (
-          <Card title="Applicant assets and liabilities">
-            <p className="mb-4 text-xs text-[var(--color-faint)]">
-              Net worth is worked out from these only when there is no net worth statement.
-            </p>
-            {applications.map((application) => (
-              <div key={application.applicationId} className="mt-4 first:mt-0">
-                <h4 className="mb-2 text-sm font-medium">{application.name}</h4>
+          <Section
+            id="deal-applicants"
+            title={applications.length === 1 ? "Applicant" : "Applicants"}
+            art="pnw"
+            note="Net worth is worked out from these only when there is no net worth statement."
+            progress={{
+              filled: applications.reduce((sum, item) => sum + filledCount(APPLICANT_FIELDS, item, edits[item.applicationId]), 0),
+              total: applications.length * APPLICANT_FIELDS.length,
+            }}
+          >
+            <div className="form-group">
+              {applications.map((application) => (
                 <FieldGrid
+                  key={application.applicationId}
+                  caption={application.name}
+                  bare
                   fields={APPLICANT_FIELDS}
                   row={application}
                   edits={edits[application.applicationId] ?? {}}
                   onEdit={(name, draft) => edit(application.applicationId, name, draft)}
                 />
-              </div>
-            ))}
-          </Card>
+              ))}
+            </div>
+          </Section>
         )}
       </fieldset>
 
-      {/* At rest the bar closes the form; with unsaved changes it floats at the bottom of the screen. */}
-      <div
-        className={
-          "frame z-20 flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 " +
-          (changed > 0 ? "sticky bottom-3 shadow-[var(--shadow-float)]" : "")
-        }
-      >
-        <button type="submit" disabled={saving || changed === 0} className="btn btn-primary btn-sm">
-          {saving ? "Saving…" : "Save changes"}
-        </button>
-        <button type="button" onClick={() => setEdits({})} disabled={saving || changed === 0} className="btn btn-ghost btn-sm">
-          Discard
-        </button>
-        <p role="status" className="text-xs text-[var(--color-muted)]">
-          {changed === 0 ? "No unsaved changes." : `${changed} unsaved change${changed === 1 ? "" : "s"}.`}
+      {/* At rest it closes the form and says all is saved; with changes it floats at the bottom of
+          the screen, over the fields, as on the Documents page. */}
+      <div className="save-bar mt-10" data-state={state === "saved" ? "saved" : "unsaved"}>
+        <p role="status" className="min-w-0 flex-[1_1_15rem] text-[13px] leading-5 text-[var(--color-muted)]">
+          <span key={state} className="swap-in flex items-start gap-2">
+            <span className="ask-mark" data-state={state === "saved" ? "saved" : "unsaved"} aria-hidden="true">
+              {state === "saved" && (
+                <svg viewBox="0 0 16 16" width="9" height="9" fill="none">
+                  <path d="m3.5 8.5 3 3 6-7" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              )}
+            </span>
+            <span className="min-w-0">
+              <span className="font-medium text-[var(--color-ink)]">{SAVE_TEXT[state].title(changed)}</span> {SAVE_TEXT[state].detail}
+            </span>
+          </span>
         </p>
+        {changed > 0 && (
+          <div className="ml-auto flex shrink-0 items-center gap-1.5">
+            <button type="button" onClick={() => setEdits({})} disabled={saving} className="btn btn-ghost btn-sm">
+              Discard
+            </button>
+            <button type="submit" disabled={saving} className="btn btn-primary btn-sm">
+              {saving ? "Saving…" : "Save changes"}
+            </button>
+          </div>
+        )}
       </div>
     </form>
   );
 }
 
-function Card({ title, children }: { title: string; children: React.ReactNode }) {
+const SAVE_TEXT: Record<"saved" | "unsaved" | "saving", { title: (changed: number) => string; detail: string }> = {
+  saved: { title: () => "All saved.", detail: "Change any value, then save it here." },
+  unsaved: {
+    title: (changed) => changed + (changed === 1 ? " unsaved change." : " unsaved changes."),
+    detail: "Saving works out the loan and LTV again.",
+  },
+  saving: { title: () => "Saving…", detail: "The loan and LTV update when it is done." },
+};
+
+// The drawing beside each part of the deal, from the same set as the documents.
+const SECTION_ART: Record<string, DocKind> = {
+  Loan: "mortgage",
+  "Purpose and exit": "cps",
+  Construction: "budget",
+  "Builder history": "builder",
+};
+
+// A part of the deal: its drawing, title and how much of it is filled in, over one or more cards.
+function Section({
+  id,
+  title,
+  art,
+  note,
+  progress,
+  children,
+}: {
+  id: string;
+  title: string;
+  art?: DocKind;
+  // Under the title, quieter: the address of a property, or what the values are used for.
+  note?: string;
+  progress?: { filled: number; total: number };
+  children: React.ReactNode;
+}) {
   return (
-    <section className="frame p-4 sm:p-5">
-      <h3 className="mb-4 text-[15px] font-semibold break-words">{title}</h3>
-      {children}
+    <section aria-labelledby={id}>
+      <div className="flex items-center gap-3">
+        {art && (
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-[var(--color-warm)]" aria-hidden="true">
+            <DocArt kind={art} size={24} weight={2.2} />
+          </span>
+        )}
+        <div className="min-w-0 flex-1">
+          <h2 id={id} className="text-[15px] leading-5 font-semibold break-words">
+            {title}
+          </h2>
+          {note && <p className="mt-0.5 text-[13px] leading-5 text-[var(--color-muted)]">{note}</p>}
+        </div>
+        {progress && <Progress {...progress} />}
+      </div>
+      <div className="mt-4 flex flex-col gap-5">{children}</div>
     </section>
+  );
+}
+
+// "3 of 6" with a small ring that fills, and turns green once every value is in.
+function Progress({ filled, total }: { filled: number; total: number }) {
+  const ring = 2 * Math.PI * 5.5;
+  const done = filled === total;
+  return (
+    <span className="flex shrink-0 items-center gap-1.5 text-[13px] text-[var(--color-muted)] tabular-nums" title={filled + " of " + total + " filled in"}>
+      <svg viewBox="0 0 14 14" width="14" height="14" aria-hidden="true" className="-rotate-90">
+        <circle cx="7" cy="7" r="5.5" fill="none" stroke="#e9e7e4" strokeWidth="2" />
+        {filled > 0 && <circle
+          cx="7"
+          cy="7"
+          r="5.5"
+          fill="none"
+          stroke={done ? "#3ba676" : "var(--color-ink)"}
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeDasharray={ring}
+          strokeDashoffset={ring * (1 - filled / Math.max(total, 1))}
+          className="progress-ring"
+        />}
+      </svg>
+      {filled} of {total}
+      <span className="sr-only"> filled in</span>
+    </span>
   );
 }

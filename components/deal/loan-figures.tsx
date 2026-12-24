@@ -14,7 +14,7 @@ function loanWords(summary: ExecutiveSummary): string {
   const { figures, template } = summary;
   const caseRow = summary.case;
   if (figures.loanSource === "ENTERED") {
-    return "The requested loan amount typed on the case, because it could not be calculated from the percentages.";
+    return "The requested amount typed on the case. The percentages cannot work it out yet.";
   }
   if (figures.loanSource === "LAND_AND_COST") {
     return `${caseRow.landLtv}% of the land-only value (${formatMoney(figures.combinedLandValue)}) plus ${caseRow.costLtv}% of the construction costs (${formatMoney(figures.totalConstructionCosts)}).`;
@@ -31,25 +31,36 @@ function loanWords(summary: ExecutiveSummary): string {
   return "Not calculated yet.";
 }
 
-// "(loan $750,000 + staying mortgages $0) ÷ appraised value $1,100,000".
-function ltvWords(summary: ExecutiveSummary, whole: string | null): string {
+// "Loan $750,000 ÷ purchase price $1,000,000", or with mortgages that stay:
+// "(Loan $750,000 + mortgages that stay $200,000) ÷ appraised value $1,100,000".
+function ltvWords(summary: ExecutiveSummary, whole: string | null, of: string): string {
   const { loanAmount, stayingMortgages } = summary.figures;
-  let loan = `loan ${formatMoney(loanAmount)}`;
+  // No-break spaces keep a name with its amount, so a line breaks at the "÷" or the "+".
+  const keep = (text: string) => text.replace(/ /g, "\u00a0");
+  let loan = keep(`Loan ${formatMoney(loanAmount)}`);
   if (stayingMortgages !== null && Number(stayingMortgages) > 0) {
-    loan = `(${loan} + mortgages that stay ${formatMoney(stayingMortgages)})`;
+    loan = `(${loan} + ${keep(`mortgages that stay ${formatMoney(stayingMortgages)}`)})`;
   }
-  return `${loan} ÷ ${formatMoney(whole)}`;
+  return `${loan} ÷ ${keep(`${of} ${formatMoney(whole)}`)}`;
 }
 
 export function LoanFigures({ summary }: { summary: ExecutiveSummary }) {
   const { figures, template, properties } = summary;
   const value = figures.valueBasis === "AS_COMPLETED" ? figures.combinedAsCompleted : figures.combinedAppraised;
+  const purchase = template === "PURCHASE";
+
+  // An empty figure names what it waits for when that is one value; else it points at the list.
+  const waitingFor = (basis: string) =>
+    figures.missing.includes(basis) ? "Needs the " + basis + "." : "Worked out once the values below are in.";
 
   return (
-    <section aria-label="Calculated loan and LTV" className="rounded-[16px] bg-[var(--color-warm-2)] p-5 sm:p-6">
-      <dl className="grid gap-x-8 gap-y-5 sm:grid-cols-3">
-        <Figure label="Loan amount" value={figures.loanAmount === null ? null : formatMoney(figures.loanAmount)}>
-          {loanWords(summary)}
+    <section aria-label="Calculated loan and LTV" className="overflow-hidden rounded-[16px] bg-[var(--color-warm-2)]">
+      <dl className={"grid " + (purchase ? "sm:grid-cols-3" : "sm:grid-cols-2")}>
+        <Figure
+          label="Loan amount"
+          value={figures.loanAmount === null ? null : formatMoney(figures.loanAmount)}
+          note={figures.loanAmount === null ? waitingFor("loan amount") : loanWords(summary)}
+        >
           {template === "REFINANCE" &&
             properties.length > 1 &&
             properties.map((property) =>
@@ -60,33 +71,59 @@ export function LoanFigures({ summary }: { summary: ExecutiveSummary }) {
               ),
             )}
         </Figure>
-        {template === "PURCHASE" && (
-          <Figure label={ltvLabel("PURCHASE_PRICE")} value={figures.ltvOfPurchase === null ? null : formatRatio(figures.ltvOfPurchase)}>
-            {figures.ltvOfPurchase !== null && ltvWords(summary, figures.combinedPurchasePrice)}
-          </Figure>
+        {purchase && (
+          <Figure
+            label={ltvLabel("PURCHASE_PRICE")}
+            value={figures.ltvOfPurchase === null ? null : formatRatio(figures.ltvOfPurchase)}
+            note={
+              figures.ltvOfPurchase === null
+                ? waitingFor(ltvBasis("PURCHASE_PRICE"))
+                : ltvWords(summary, figures.combinedPurchasePrice, ltvBasis("PURCHASE_PRICE"))
+            }
+          />
         )}
-        <Figure label={ltvLabel(figures.valueBasis)} value={figures.ltvOfValue === null ? null : formatRatio(figures.ltvOfValue)}>
-          {figures.ltvOfValue !== null && `${ltvWords(summary, value)} (${ltvBasis(figures.valueBasis)}${figures.valueBasis === "AS_COMPLETED" ? gstWords(summary) : ""})`}
-        </Figure>
+        <Figure
+          label={ltvLabel(figures.valueBasis)}
+          value={figures.ltvOfValue === null ? null : formatRatio(figures.ltvOfValue)}
+          note={
+            figures.ltvOfValue === null
+              ? waitingFor(ltvBasis(figures.valueBasis))
+              : ltvWords(summary, value, ltvBasis(figures.valueBasis)) + (figures.valueBasis === "AS_COMPLETED" ? gstWords(summary) : "")
+          }
+        />
       </dl>
       {figures.missing.length > 0 && (
-        <p className="mt-5 border-t border-[var(--color-line)] pt-4 text-sm">
-          <span className="font-medium">Still needed: </span>
-          {figures.missing.join(", ")}.
-        </p>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-[var(--color-line)] px-5 py-3.5 sm:px-6">
+          <span className="flex items-center gap-2 text-[13px] leading-5 font-medium text-[var(--color-ink-2)]">
+            <span className="h-1.5 w-1.5 rounded-full bg-[#f2994a]" aria-hidden="true" />
+            Still needed
+          </span>
+          <ul className="flex flex-wrap gap-1.5">
+            {figures.missing.map((item) => (
+              <li key={item} className="tag" style={{ background: "#fff", boxShadow: "inset 0 0 0 1px var(--color-frame)" }}>
+                {item.charAt(0).toUpperCase() + item.slice(1)}
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
     </section>
   );
 }
 
-function Figure({ label, value, children }: { label: string; value: string | null; children: React.ReactNode }) {
+// One figure: a quiet label, the number, and in a line or two how it was worked out. Every column
+// keeps the same three steps of type, so the row reads level even when a figure is missing.
+function Figure({ label, value, note, children }: { label: string; value: string | null; note: string; children?: React.ReactNode }) {
   return (
-    <div className="min-w-0">
-      <dt className="text-[13px] text-[var(--color-muted)]">{label}</dt>
-      <dd className="mt-1 text-[22px] leading-tight font-semibold tracking-[-0.02em] tabular-nums">
-        {value ?? <span className="font-normal text-[var(--color-faint)]">Not set</span>}
+    <div className="loan-figure min-w-0 px-5 py-5 sm:px-6">
+      <dt className="text-[13px] leading-5 text-[var(--color-muted)]">{label}</dt>
+      <dd className="mt-1.5 text-[26px] leading-8 font-semibold tracking-[-0.025em] tabular-nums">
+        {value ?? <span className="font-normal text-[#c9c7c2]">—</span>}
       </dd>
-      <dd className="mt-1 text-xs leading-5 break-words text-[var(--color-muted)]">{children}</dd>
+      <dd className="mt-2 max-w-[19rem] text-xs leading-[1.125rem] text-pretty break-words text-[var(--color-muted)]">
+        {note}
+        {children}
+      </dd>
     </div>
   );
 }
