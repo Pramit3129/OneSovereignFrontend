@@ -11,6 +11,7 @@ import closingDoodle from "@/public/illustrations/doodles/closing.svg";
 
 import { ACCENTS, ColumnIcon, TableSkeleton } from "./case-list";
 import { ErrorNote, GlideList, PageHeader, Segmented } from "./dashboard-ui";
+import { consentEmailOf, formatSentWhen, timesSent } from "./email-borrower";
 import { Doodle } from "./landing-art";
 import { Arrow } from "./motion";
 
@@ -271,6 +272,8 @@ function RequestRow({ row, index }: { row: Intake; index: number }) {
       {DECISION_LABELS[row.decision]}
     </span>
   );
+  // Only an approved request has a case, so only it has a consent link to email.
+  const emailMark = row.caseId ? <ConsentEmailMark row={row} /> : null;
 
   return (
     <Link
@@ -294,7 +297,10 @@ function RequestRow({ row, index }: { row: Intake; index: number }) {
             <span className="block truncate text-[12px] text-[var(--color-muted)]">{row.caseName}</span>
           </span>
         </span>
-        <span className="md:hidden">{status}</span>
+        <span className="flex shrink-0 flex-col items-end gap-1 md:hidden">
+          {status}
+          {emailMark}
+        </span>
       </span>
       <span role="cell" className="flex min-w-0 items-center gap-2 pl-11 md:pl-0">
         {row.transactionType && <span className="tag shrink-0">{readableLabel(row.transactionType)}</span>}
@@ -310,8 +316,9 @@ function RequestRow({ row, index }: { row: Intake; index: number }) {
       <span role="cell" className="hidden text-[13px] text-[var(--color-ink-2)] tabular-nums md:block">
         {formatUtcDate(row.updatedAt)}
       </span>
-      <span role="cell" className="hidden md:block">
+      <span role="cell" className="hidden md:flex md:flex-col md:items-start md:gap-1">
         {status}
+        {emailMark}
       </span>
       <span className="hidden justify-end md:flex">
         <svg viewBox="0 0 16 16" width="12" height="12" fill="none" aria-hidden="true" className="row-arrow text-[var(--color-muted)]">
@@ -319,5 +326,24 @@ function RequestRow({ row, index }: { row: Intake; index: number }) {
         </svg>
       </span>
     </Link>
+  );
+}
+
+// Whether the borrower was emailed the consent link, so the broker can tell at a glance who still needs it.
+function ConsentEmailMark({ row }: { row: Intake }) {
+  const sent = consentEmailOf(row);
+  if (!sent) {
+    return <span className="pl-0.5 text-[11px] leading-4 text-[var(--color-faint)]">Not emailed</span>;
+  }
+  return (
+    <span
+      className="flex items-center gap-1 pl-0.5 text-[11px] leading-4 text-[var(--color-ink-2)]"
+      title={"Consent link emailed " + (sent.count === 1 ? "" : timesSent(sent.count) + ", last ") + formatSentWhen(sent.sentAt)}
+    >
+      <svg viewBox="0 0 16 16" width="11" height="11" fill="none" aria-hidden="true" className="shrink-0">
+        <path d="m3.5 8.5 3 3 6-7" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+      Emailed
+    </span>
   );
 }

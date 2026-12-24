@@ -3,15 +3,52 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { emailConsentLink, errorMessage } from "@/lib/api";
-import type { ConsentEmailResult, IntakeDecision } from "@/lib/types";
+import type { ConsentEmailResult, Intake, IntakeDecision } from "@/lib/types";
 
 import { useToast } from "./toast-provider";
 
 const PANEL_WIDTH = 336; // 21rem, the panel's width when the screen has room for it
 
-// "11:20 a.m.", the way a Canadian clock shows it. It ends in a full stop, so put it last in a sentence.
-export function formatSentTime(iso: string): string {
-  return new Date(iso).toLocaleTimeString("en-CA", { hour: "numeric", minute: "2-digit" });
+// The consent link's saved email state: the last send and how many there were. Null when never sent.
+export type ConsentEmailState = { sentAt: string; sentTo: string; count: number };
+
+export function consentEmailOf(intake: Intake): ConsentEmailState | null {
+  if (!intake.consentEmailedAt || intake.consentEmailCount < 1) return null;
+  return {
+    sentAt: intake.consentEmailedAt,
+    sentTo: intake.consentEmailedTo ?? intake.borrower.email ?? "",
+    count: intake.consentEmailCount,
+  };
+}
+
+/*
+ * When it was sent, in the broker's own time: "today at 11:20 a.m.", "yesterday at 4:05 p.m.",
+ * "Dec 21 at 9:00 a.m." (with the year when it is not this year). It ends in "a.m." or "p.m.",
+ * which already has a full stop, so put it last in a sentence.
+ */
+export function formatSentWhen(iso: string, now: Date = new Date()): string {
+  const sent = new Date(iso);
+  const time = sent.toLocaleTimeString("en-CA", { hour: "numeric", minute: "2-digit" });
+  const days = Math.round((startOfDay(now) - startOfDay(sent)) / 86_400_000);
+  if (days === 0) return "today at " + time;
+  if (days === 1) return "yesterday at " + time;
+  const day = sent.toLocaleDateString("en-CA", {
+    month: "short",
+    day: "numeric",
+    ...(sent.getFullYear() === now.getFullYear() ? {} : { year: "numeric" }),
+  });
+  return day + " at " + time;
+}
+
+function startOfDay(date: Date): number {
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+}
+
+// "once", "twice", "3 times".
+export function timesSent(count: number): string {
+  if (count === 1) return "once";
+  if (count === 2) return "twice";
+  return count + " times";
 }
 
 /*
@@ -26,7 +63,7 @@ export function EmailBorrowerButton({
   email,
   decision,
   hasCase,
-  lastSent,
+  sent,
   onSent,
 }: {
   intakeId: string;
@@ -34,7 +71,8 @@ export function EmailBorrowerButton({
   email: string;
   decision: IntakeDecision;
   hasCase: boolean;
-  lastSent: ConsentEmailResult | null;
+  // The saved state, so it reads "Emailed" after a reload too. Sending again is always allowed.
+  sent: ConsentEmailState | null;
   onSent: (result: ConsentEmailResult) => void;
 }) {
   const toast = useToast();
@@ -112,10 +150,11 @@ export function EmailBorrowerButton({
         aria-expanded={open}
         aria-haspopup="dialog"
         aria-controls={open ? "email-borrower" : undefined}
+        title={sent ? "Consent link emailed " + formatSentWhen(sent.sentAt) : undefined}
         className="btn btn-secondary btn-sm gap-2"
       >
-        {lastSent ? <SentIcon /> : <MailIcon />}
-        {lastSent ? "Emailed" : "Email"}
+        {sent ? <SentIcon /> : <MailIcon />}
+        {sent ? "Emailed" : "Email"}
       </button>
 
       {open && (
@@ -131,7 +170,7 @@ export function EmailBorrowerButton({
           {hasCase ? (
             <>
               <h2 id="email-borrower-title" className="text-[15px] font-medium tracking-[-0.01em]">
-                {lastSent ? "Send the consent link again?" : "Email " + firstName + " the consent link?"}
+                {sent ? "Send the consent link again?" : "Email " + firstName + " the consent link?"}
               </h2>
               <dl className="mt-3 rounded-[10px] bg-[var(--color-warm)] px-3 py-2.5 text-[13px]">
                 <div className="flex gap-2">
@@ -142,13 +181,15 @@ export function EmailBorrowerButton({
                 </div>
               </dl>
               <p className="mt-3 text-[13px] leading-5 text-[var(--color-muted)]">
-                {lastSent
-                  ? "They get the same link again. Last sent at " + formatSentTime(lastSent.sentAt)
+                {sent
+                  ? (sent.count === 1 ? "Already sent " : "Sent " + timesSent(sent.count) + ", last ") +
+                    formatSentWhen(sent.sentAt) +
+                    " They get the same link again."
                   : "The link opens their case: they sign the consent form there, then upload their documents."}
               </p>
               <div className="mt-4 flex gap-2">
                 <button type="button" autoFocus disabled={sending} onClick={send} className="btn btn-primary btn-sm flex-1 justify-center">
-                  {sending ? "Sending…" : lastSent ? "Send again" : "Send email"}
+                  {sending ? "Sending…" : sent ? "Send again" : "Send email"}
                 </button>
                 <button type="button" disabled={sending} onClick={() => setOpen(false)} className="btn btn-secondary btn-sm">
                   Cancel

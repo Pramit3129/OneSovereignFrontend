@@ -30,7 +30,7 @@ import decideNone from "@/public/illustrations/request/decide-none.svg";
 import decideShort from "@/public/illustrations/request/decide-short.svg";
 
 import { CopyLink } from "./copy-link";
-import { EmailBorrowerButton, formatSentTime } from "./email-borrower";
+import { consentEmailOf, type ConsentEmailState, EmailBorrowerButton, formatSentWhen, timesSent } from "./email-borrower";
 import { Monogram } from "./monogram";
 import { Arrow } from "./motion";
 import { useToast } from "./toast-provider";
@@ -243,8 +243,18 @@ export function RequestDetail() {
   const [applied, setApplied] = useState<string[] | null>(null);
   // The suggestion pops up on arrival; once dismissed it stays a small pill you can reopen.
   const [suggestionOpen, setSuggestionOpen] = useState(true);
-  // The consent-link email sent from this page, until it is left.
-  const [lastSent, setLastSent] = useState<ConsentEmailResult | null>(null);
+
+  // The server saves each send on the intake, so keep the copy here in step with it.
+  function recordSent(result: ConsentEmailResult) {
+    setIntake((current) =>
+      current && {
+        ...current,
+        consentEmailedAt: result.sentAt,
+        consentEmailedTo: result.sentTo,
+        consentEmailCount: result.sentCount,
+      },
+    );
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -307,6 +317,7 @@ export function RequestDetail() {
   const firstName = borrowerName.split(" ")[0];
   const place = [intake.propertyCity, intake.propertyProvince].filter(Boolean).join(", ");
   const tone: Tone = intake.outcome ? OUTCOME_TONE[intake.outcome] : "none";
+  const consentEmail = consentEmailOf(intake);
   const breakdown = breakdownOf(intake);
   const sections = buildSections(intake);
   const email = borrower.email || intake.email;
@@ -359,8 +370,8 @@ export function RequestDetail() {
                   email={borrower.email}
                   decision={intake.decision}
                   hasCase={intake.case !== null}
-                  lastSent={lastSent}
-                  onSent={setLastSent}
+                  sent={consentEmail}
+                  onSent={recordSent}
                 />
               )}
               {phone && (
@@ -456,7 +467,7 @@ export function RequestDetail() {
                 onReject={handleReject}
               />
             ) : (
-              <DecidedPanel intake={intake} tone={tone} applied={applied} lastSent={lastSent} />
+              <DecidedPanel intake={intake} tone={tone} applied={applied} sent={consentEmail} />
             )}
           </div>
           <Timeline intake={intake} />
@@ -774,12 +785,12 @@ function DecidedPanel({
   intake,
   tone,
   applied,
-  lastSent,
+  sent,
 }: {
   intake: Intake;
   tone: Tone;
   applied: string[] | null;
-  lastSent: ConsentEmailResult | null;
+  sent: ConsentEmailState | null;
 }) {
   const approved = intake.decision === "APPROVED";
   const caseId = intake.caseId;
@@ -831,13 +842,14 @@ function DecidedPanel({
         {caseId && (
           <div className="mt-4 border-t border-[var(--color-frame)] pt-4">
             <CopyLink label="Consent link" url={BORROWER_URL + "/cases/" + caseId + "/consent"} />
-            {lastSent ? (
+            {sent ? (
               <p className="swap-in mt-2 flex items-start gap-1.5 text-[13px] leading-5 text-[var(--color-ink-2)]">
                 <svg viewBox="0 0 16 16" width="13" height="13" fill="none" aria-hidden="true" className="mt-[3px] shrink-0">
                   <path d="m3.5 8.5 3 3 6-7" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
                 </svg>
                 <span className="min-w-0 break-words">
-                  Emailed to {lastSent.sentTo} at {formatSentTime(lastSent.sentAt)}
+                  {sent.count === 1 ? "Emailed to " + sent.sentTo + " " : "Emailed " + timesSent(sent.count) + " to " + sent.sentTo + ", last "}
+                  {formatSentWhen(sent.sentAt)}
                 </span>
               </p>
             ) : (

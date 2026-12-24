@@ -240,6 +240,11 @@ export type Intake = {
   borrowerId: string;
   decision: IntakeDecision;
   decidedAt: string | null;
+  // The consent-link email, saved by the server: the last send (when, and to which address) and how
+  // many were sent in all. A count of 0 means it was never emailed.
+  consentEmailedAt: string | null;
+  consentEmailedTo: string | null;
+  consentEmailCount: number;
   createdAt: string;
   updatedAt: string;
   situation: string | null;
@@ -277,7 +282,7 @@ export type Intake = {
 export type ApproveResult = { intake: Intake; applied: string[] };
 
 // The borrower was emailed the consent link of their case.
-export type ConsentEmailResult = { sentTo: string; sentAt: string; link: string; emailId: string };
+export type ConsentEmailResult = { sentTo: string; sentAt: string; sentCount: number; link: string; emailId: string };
 
 // Stored documents, the pipeline that reads them, and notifications.
 
