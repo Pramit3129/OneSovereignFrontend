@@ -4062,6 +4062,15 @@ li + li > .data-row:first-child {
   line-height: 1.25rem;
   color: #b3261e;
 }
+/* Only the seal is off: amber, since the usual cause is the server's key, not the record. */
+.consent-warning-key {
+  background: #fdf5e8;
+  color: #8a5a12;
+}
+.chip-warn {
+  background: #fdf5e8;
+  color: #8a5a12;
+}
 .consent-details {
   margin: 0 0 0.5rem 2.875rem;
 }

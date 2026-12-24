@@ -22,12 +22,16 @@ const CHECK_LABELS: Record<keyof ConsentChecks, string> = {
   seal: "Seal",
 };
 
-type Status = "verified" | "changed" | "unchecked";
+// "seal": everything else matches and only the seal does not. Most often the server's seal key
+// (CONSENT_SEAL_KEY) changed since signing, but it is also what a record edited with its
+// fingerprints rebuilt looks like, so it is never shown as fine.
+type Status = "verified" | "seal" | "changed" | "unchecked";
 
 function statusOf(record: ConsentRecord): Status {
   if (record.verified) return "verified";
-  const values = Object.values(record.checks);
-  if (values.some((check) => check === false)) return "changed";
+  const { form, signature, record: details, pdf, seal } = record.checks;
+  if (!seal && form && signature && details && pdf !== false) return "seal";
+  if (Object.values(record.checks).some((check) => check === false)) return "changed";
   return "unchecked";
 }
 
@@ -111,6 +115,13 @@ function RecordRow({ record, canView, onPreview }: { record: ConsentRecord; canV
         )}
       </div>
 
+      {status === "seal" && (
+        <p className="consent-warning consent-warning-key">
+          The form, signature, signing details and PDF all match, but the seal doesn&apos;t match this server&apos;s seal key. This usually means the
+          key (CONSENT_SEAL_KEY) was changed or set differently since this was signed. Check the key first. If it hasn&apos;t changed, treat this
+          record as tampered with.
+        </p>
+      )}
       {status === "changed" && (
         <p className="consent-warning">
           Part of this record no longer matches what was signed: {failedParts(record.checks)}. Don&apos;t rely on it. Ask the borrower to sign again, and keep this record for review.
@@ -150,6 +161,13 @@ function StatusChip({ status }: { status: Status }) {
       </span>
     );
   }
+  if (status === "seal") {
+    return (
+      <span className="chip chip-warn shrink-0" title="Only the seal doesn't match: check the server's seal key">
+        Seal doesn&apos;t match
+      </span>
+    );
+  }
   if (status === "changed") return <span className="chip chip-failed shrink-0">Changed after signing</span>;
   return (
     <span className="chip chip-muted shrink-0" title="The stored PDF could not be read just now">
@@ -163,7 +181,7 @@ function CheckList({ checks }: { checks: ConsentChecks }) {
     <span className="flex flex-wrap gap-x-3 gap-y-1">
       {(Object.keys(CHECK_LABELS) as (keyof ConsentChecks)[]).map((key) => {
         const value = checks[key];
-        const word = value === true ? "matches" : value === false ? "changed" : "not checked";
+        const word = value === true ? "matches" : value === false ? "doesn't match" : "not checked";
         return (
           <span key={key} className={value === false ? "text-[#b3261e]" : undefined}>
             {CHECK_LABELS[key]} {word}
