@@ -369,6 +369,10 @@ export type ConsentRecord = {
   ipAddress: string | null;
   userAgent: string | null;
   timeZone: string | null;
+  // The code emailed to the account and entered to sign. Null on signatures made before codes.
+  emailCheck: { sentTo: string; sentAt: string; messageId: string } | null;
+  // Each email of the signed PDF to the borrower, oldest first. messageId is null when it failed.
+  copies: { sentTo: string; sentAt: string; messageId: string | null; error: string | null }[];
   recordSha256: string;
   pdfSha256: string;
   verified: boolean;

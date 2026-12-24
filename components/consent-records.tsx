@@ -137,6 +137,15 @@ function RecordRow({ record, canView, onPreview }: { record: ConsentRecord; canV
           <Fact label="Borrower's time zone" value={record.timeZone ?? "Not given"} />
           <Fact label="IP address" value={record.ipAddress ?? "Not recorded"} />
           <Fact label="Device" value={record.userAgent ?? "Not recorded"} />
+          <Fact
+            label="Email check"
+            value={
+              record.emailCheck
+                ? `Code sent to ${record.emailCheck.sentTo} at ${formatLocalDateTime(record.emailCheck.sentAt)}, entered to sign`
+                : "None: signed before emailed codes"
+            }
+          />
+          <Fact label="Copy to borrower" value={<CopyList copies={record.copies} />} />
           <Fact label="Agreed to" value={`All ${record.acceptedStatements.length} statements ticked`} />
           <Fact label="Consent ID" value={record.consentId} mono />
           <Fact label="Record fingerprint" value={record.recordSha256} mono />
@@ -188,6 +197,21 @@ function CheckList({ checks }: { checks: ConsentChecks }) {
           </span>
         );
       })}
+    </span>
+  );
+}
+
+function CopyList({ copies }: { copies: ConsentRecord["copies"] }) {
+  if (copies.length === 0) return <>Not emailed</>;
+  return (
+    <span className="flex flex-col gap-0.5">
+      {copies.map((copy) => (
+        <span key={copy.sentAt + copy.sentTo} className={copy.messageId ? undefined : "text-[#b3261e]"}>
+          {copy.messageId
+            ? `Emailed to ${copy.sentTo} at ${formatLocalDateTime(copy.sentAt)}`
+            : `Not sent to ${copy.sentTo} at ${formatLocalDateTime(copy.sentAt)}: ${copy.error ?? "unknown error"}`}
+        </span>
+      ))}
     </span>
   );
 }
