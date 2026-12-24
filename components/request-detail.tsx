@@ -16,7 +16,7 @@ import {
   formatYesNo,
   readableLabel,
 } from "@/lib/format";
-import type { Intake, IntakeOutcome } from "@/lib/types";
+import type { ConsentEmailResult, Intake, IntakeOutcome } from "@/lib/types";
 
 import approvedGood from "@/public/illustrations/request/approved-good.svg";
 import approvedMaybe from "@/public/illustrations/request/approved-maybe.svg";
@@ -30,6 +30,7 @@ import decideNone from "@/public/illustrations/request/decide-none.svg";
 import decideShort from "@/public/illustrations/request/decide-short.svg";
 
 import { CopyLink } from "./copy-link";
+import { EmailBorrowerButton, formatSentTime } from "./email-borrower";
 import { Monogram } from "./monogram";
 import { Arrow } from "./motion";
 import { useToast } from "./toast-provider";
@@ -242,6 +243,8 @@ export function RequestDetail() {
   const [applied, setApplied] = useState<string[] | null>(null);
   // The suggestion pops up on arrival; once dismissed it stays a small pill you can reopen.
   const [suggestionOpen, setSuggestionOpen] = useState(true);
+  // The consent-link email sent from this page, until it is left.
+  const [lastSent, setLastSent] = useState<ConsentEmailResult | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -331,7 +334,8 @@ export function RequestDetail() {
   return (
     <div className="request-page" data-tone={tone}>
       {/* Who, and what they want, in one glance, with the two ways to reach them. */}
-      <header className="rise-in flex flex-col gap-6">
+      {/* Raised so the Email panel opens over the content below; the animation gives the header its own layer. */}
+      <header className="rise-in relative z-20 flex flex-col gap-6">
         <BackLink />
         <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-5">
           <div className="flex min-w-0 items-center gap-4 sm:gap-5">
@@ -347,11 +351,17 @@ export function RequestDetail() {
           </div>
           {(email || phone) && (
             <div className="flex shrink-0 gap-2">
-              {email && (
-                <a href={"mailto:" + email} className="btn btn-secondary btn-sm gap-2" title={email}>
-                  <MailIcon />
-                  Email
-                </a>
+              {/* Sent to the account address, which is the one they sign in with. */}
+              {borrower.email && (
+                <EmailBorrowerButton
+                  intakeId={intake.intakeId}
+                  firstName={firstName}
+                  email={borrower.email}
+                  decision={intake.decision}
+                  hasCase={intake.case !== null}
+                  lastSent={lastSent}
+                  onSent={setLastSent}
+                />
               )}
               {phone && (
                 <a href={"tel:" + phone} className="btn btn-secondary btn-sm gap-2" title={phone}>
@@ -446,7 +456,7 @@ export function RequestDetail() {
                 onReject={handleReject}
               />
             ) : (
-              <DecidedPanel intake={intake} tone={tone} applied={applied} />
+              <DecidedPanel intake={intake} tone={tone} applied={applied} lastSent={lastSent} />
             )}
           </div>
           <Timeline intake={intake} />
@@ -760,7 +770,17 @@ function DecisionPanel({
 }
 
 // Decided: what was chosen and when, what reached the case, and the way to it.
-function DecidedPanel({ intake, tone, applied }: { intake: Intake; tone: Tone; applied: string[] | null }) {
+function DecidedPanel({
+  intake,
+  tone,
+  applied,
+  lastSent,
+}: {
+  intake: Intake;
+  tone: Tone;
+  applied: string[] | null;
+  lastSent: ConsentEmailResult | null;
+}) {
   const approved = intake.decision === "APPROVED";
   const caseId = intake.caseId;
   return (
@@ -811,7 +831,20 @@ function DecidedPanel({ intake, tone, applied }: { intake: Intake; tone: Tone; a
         {caseId && (
           <div className="mt-4 border-t border-[var(--color-frame)] pt-4">
             <CopyLink label="Consent link" url={BORROWER_URL + "/cases/" + caseId + "/consent"} />
-            <p className="mt-2 text-[13px] leading-5 text-[var(--color-muted)]">The borrower signs the consent first. Send them this link.</p>
+            {lastSent ? (
+              <p className="swap-in mt-2 flex items-start gap-1.5 text-[13px] leading-5 text-[var(--color-ink-2)]">
+                <svg viewBox="0 0 16 16" width="13" height="13" fill="none" aria-hidden="true" className="mt-[3px] shrink-0">
+                  <path d="m3.5 8.5 3 3 6-7" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+                <span className="min-w-0 break-words">
+                  Emailed to {lastSent.sentTo} at {formatSentTime(lastSent.sentAt)}
+                </span>
+              </p>
+            ) : (
+              <p className="mt-2 text-[13px] leading-5 text-[var(--color-muted)]">
+                The borrower signs the consent first, then uploads documents. Email them this link with the Email button, or copy it.
+              </p>
+            )}
           </div>
         )}
 
@@ -991,15 +1024,6 @@ function VerdictGlyph({ tone }: { tone: Exclude<Tone, "none"> }) {
   return (
     <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       {paths[tone]}
-    </svg>
-  );
-}
-
-function MailIcon() {
-  return (
-    <svg viewBox="0 0 16 16" width="14" height="14" fill="none" aria-hidden="true">
-      <rect x="2" y="3.5" width="12" height="9" rx="2" stroke="currentColor" strokeWidth="1.4" />
-      <path d="m2.5 4.5 5.5 4 5.5-4" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" />
     </svg>
   );
 }

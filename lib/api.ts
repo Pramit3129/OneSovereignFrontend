@@ -6,6 +6,7 @@ import type {
   CaseDocument,
   CaseDocuments,
   CaseUpdate,
+  ConsentEmailResult,
   DocumentPreview,
   DocumentRequest,
   DocumentType,
@@ -257,6 +258,12 @@ export function approveIntake(intakeId: string) {
 // No case is made.
 export function rejectIntake(intakeId: string) {
   return requestUrl<Intake>(API_URL + "/intakes/" + intakeId + "/reject", { method: "POST" });
+}
+
+// Emails the borrower the link to sign the consent and upload documents. The server picks the
+// address and the link from the request, so nothing is sent from here but the request id.
+export function emailConsentLink(intakeId: string) {
+  return requestUrl<ConsentEmailResult>(API_URL + "/intakes/" + intakeId + "/email", { method: "POST" });
 }
 
 // Extra guidance for errors that mean an earlier step is missing.

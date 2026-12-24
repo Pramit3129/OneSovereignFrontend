@@ -276,6 +276,9 @@ export type Intake = {
 
 export type ApproveResult = { intake: Intake; applied: string[] };
 
+// The borrower was emailed the consent link of their case.
+export type ConsentEmailResult = { sentTo: string; sentAt: string; link: string; emailId: string };
+
 // Stored documents, the pipeline that reads them, and notifications.
 
 // What a document is for, not its file format. CONSENT and OTHER are never read.
