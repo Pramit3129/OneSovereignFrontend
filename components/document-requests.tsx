@@ -64,9 +64,15 @@ export function useRequestDraft(caseId: string): DocumentRequest[] | null {
   }, [raw]);
 }
 
-// The documents a choice can name: the steps of the case (no purchase contract on a refinance) and "Other".
+// The broker gets these once the borrower's documents are in: the credit report with the signed
+// consent, the appraisal from the appraiser. The borrower is never asked for them.
+export const BROKER_ONLY_TYPES: DocumentType[] = ["CREDIT_BUREAU", "APPRAISAL"];
+
+// The documents a choice can name: the steps of the case (no purchase contract on a refinance) and
+// "Other", less the ones the broker adds.
 function typesOf(data: CaseDocuments): DocumentType[] {
-  return [...data.steps.map((step) => step.type), "OTHER"];
+  const types: DocumentType[] = [...data.steps.map((step) => step.type), "OTHER"];
+  return types.filter((type) => !BROKER_ONLY_TYPES.includes(type));
 }
 
 // What the borrower is asked for right now: the unsaved choice when there is one, else the saved list.
@@ -190,7 +196,10 @@ export function DocumentRequests({
           {requiredCount} required
         </p>
       </div>
-      <p className="mt-1 text-sm text-[var(--color-muted)]">Tick what the borrower should upload. Switch on the ones they must provide.</p>
+      <p className="mt-1 text-sm text-[var(--color-muted)]">
+        Tick what the borrower should upload. Switch on the ones they must provide. The credit bureau and the appraisal are not on
+        the list: you add them once the required documents are in.
+      </p>
 
       <div className="list-rule mt-3 flex items-center justify-between pb-2 text-xs font-medium text-[var(--color-muted)]" aria-hidden="true">
         <span>Document</span>

@@ -193,6 +193,19 @@ export const APPLICANT_FIELDS: Field[] = [
   { name: "totalLiabilities", label: "Total liabilities", kind: "money" },
 ];
 
+// On an assignment: read from the assignment agreement with the contract, or set here.
+export const ASSIGNMENT_ROLE_FIELD: Field = {
+  name: "assignmentRole",
+  label: "Assignment role",
+  kind: "choice",
+  hint: "Read from the assignment agreement, with the contract.",
+  choices: [
+    { value: "", label: "Not set" },
+    { value: "ASSIGNOR", label: "Assignor" },
+    { value: "ASSIGNEE", label: "Assignee" },
+  ],
+};
+
 export function fieldsFor(fields: Field[], loanType: LoanType): Field[] {
   return fields.filter((field) => !field.types || field.types.includes(loanType));
 }

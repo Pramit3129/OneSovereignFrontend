@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import {
   ApiError,
@@ -21,6 +21,7 @@ import {
   formatUtcDateLong,
   LOAN_TYPE_LABELS,
   loanTypeOf,
+  PURCHASE_TYPE_LABELS,
   sumAmounts,
   valuationAmount,
 } from "@/lib/format";
@@ -32,11 +33,14 @@ import emptyDoodle from "@/public/illustrations/doodles/empty-cases.svg";
 import readerDoodle from "@/public/illustrations/doodles/hero-reader.svg";
 
 import { BorrowerPanel } from "./borrower-panel";
+import { BrokerTurnDialog, type TurnStep } from "./broker-turn";
 import { CaseSidebar } from "./case-outline";
 import { CaseStatus, DocumentsOverview, type KeyFigure, KeyFigures, type OverviewRow } from "./case-overview";
 import {
   type CaseSectionId,
+  clearHash,
   goToSection,
+  replaceSection,
   orderLinks,
   SECTION_LABELS,
   sectionClick,
@@ -54,16 +58,17 @@ import { LoanFigures } from "./deal/loan-figures";
 import { CloseCaseButton } from "./close-case";
 import { DeleteCaseButton } from "./delete-case";
 import { type DocState, DocumentBlock } from "./document-block";
-import { DocumentRequests } from "./document-requests";
-import { DocumentsBoard } from "./documents-board";
+import { BROKER_ONLY_TYPES, chosenRequests, DOCUMENT_KIND, DocumentRequests } from "./document-requests";
+import { DocumentsBoard, GroupChip, groupState } from "./documents-board";
 import { PersonDot } from "./extracted-panels";
 import { type CaseValues, ExtractedValues } from "./extracted-values";
-import { type DocKind, Doodle } from "./landing-art";
+import { DocArt, type DocKind, Doodle } from "./landing-art";
 import { hasLoanValues } from "./loan-extracted-values";
-import { LoanTypeSelect } from "./loan-type-select";
+import { LoanTypeSelect, PurchaseTypeSelect } from "./loan-type-select";
+import { Monogram } from "./monogram";
 import { Arrow, glideTo } from "./motion";
 import { PreviewDialog } from "./preview-dialog";
-import { useToast } from "./toast-provider";
+import { type ToastApi, useToast } from "./toast-provider";
 import { useCaseDocuments } from "./use-case-documents";
 import { useSummary } from "./use-summary";
 
@@ -83,6 +88,20 @@ export function CaseView() {
   const [deletingApplicants, setDeletingApplicants] = useState(false);
   // "Expand all" / "Collapse all" for the document blocks; each press bumps n.
   const [bulk, setBulk] = useState<{ open: boolean; n: number }>({ open: false, n: 0 });
+  // The broker's part of a borrower's case, in a window of its own (BrokerTurnDialog). It opens by
+  // itself once the borrower's documents are in; "#finish", the notification's link, opens it too.
+  const [turnOpen, setTurnOpen] = useState(false);
+  const [turnShown, setTurnShown] = useState(false);
+  const [finishSeen, setFinishSeen] = useState(false);
+  // Before the window, the borrower's files are read on All files: an arrival on the Overview goes
+  // there once per visit. When that reading ends, the window opens.
+  const [routedToFiles, setRoutedToFiles] = useState(false);
+  const [wasReadFirst, setWasReadFirst] = useState(false);
+  // The window's toasts while it is open: the page's are hidden behind it.
+  const turnToast = useRef<ToastApi | null>(null);
+  const setTurnToast = useCallback((api: ToastApi | null) => {
+    turnToast.current = api;
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -126,14 +145,15 @@ export function CaseView() {
   const ready = !!caseRow && (!!documents.data || !!documents.loadError);
   const shownHash = useRef<string | null>(null);
 
-  // A new section starts at its top; "#doc-credit" glides to that block and unfolds it. The first
-  // render keeps the browser's own scroll position, except when it opens a block.
+  // A new section starts at its top; "#doc-credit" glides to that block and unfolds it, and
+  // "#deal-applicants" to that part of the deal details. The first render keeps the browser's own
+  // scroll position, except when it opens a block.
   useEffect(() => {
     if (!ready) return;
     const previous = shownHash.current;
     if (previous === hash) return;
     shownHash.current = hash;
-    if (hash.startsWith("doc-")) {
+    if (hash.startsWith("doc-") || hash.startsWith("deal-")) {
       requestAnimationFrame(() => glideTo(hash));
     } else if (previous !== null) {
       window.scrollTo({ top: 0 });
@@ -143,7 +163,7 @@ export function CaseView() {
   // Opens a section or a document block. The open one again just returns to its top; the open
   // block again glides back to it.
   function navigate(target: string) {
-    if (target === hash && target.startsWith("doc-")) {
+    if (target === hash && (target.startsWith("doc-") || target.startsWith("deal-"))) {
       glideTo(target);
       return;
     }
@@ -155,7 +175,18 @@ export function CaseView() {
   }
 
   // Next.js hides a left page instead of unmounting it: a modal must not stay open in it.
-  useLayoutEffect(() => () => setPreviewId(null), []);
+  useLayoutEffect(
+    () => () => {
+      setPreviewId(null);
+      setTurnOpen(false);
+    },
+    [],
+  );
+
+  // Messages go above the broker's window while it is open.
+  function notify(): ToastApi {
+    return turnToast.current ?? toast;
+  }
 
   // Reads back what a run wrote, then says how it went.
   async function handleRunFinished(steps: PipelineStep[]) {
@@ -171,21 +202,21 @@ export function CaseView() {
       setFinancialRecords(loadedRecords);
       setProperties(loadedProperties);
     } catch (error) {
-      toast.showError("The documents were read, but the case could not be refreshed: " + errorMessage(error));
+      notify().showError("The documents were read, but the case could not be refreshed: " + errorMessage(error));
     }
 
     const read: string[] = [];
     for (const step of steps) {
       if (step.status === "DONE") read.push(DOCUMENT_TYPE_LABELS[step.type]);
     }
-    for (const message of failureMessages(steps)) toast.showError(message);
-    if (read.length > 0) toast.showSuccess("Read: " + read.join(", ") + ".");
+    for (const message of failureMessages(steps)) notify().showError(message);
+    if (read.length > 0) notify().showSuccess("Read: " + read.join(", ") + ".");
   }
 
   // Stores a block's files, then reads that one type. True when it was read.
   async function uploadAndRead(type: DocumentType, files: File[], onStored: (file: File) => void) {
     if (documents.running) {
-      toast.showError("Documents are being read. Wait for it to finish, then try again.");
+      notify().showError("Documents are being read. Wait for it to finish, then try again.");
       return false;
     }
     setBusy((current) => ({ ...current, [type]: true }));
@@ -194,7 +225,7 @@ export function CaseView() {
       const result = await documents.run("one", type);
       return result?.steps.find((step) => step.type === type)?.status === "DONE";
     } catch (error) {
-      toast.showError(errorMessage(error));
+      notify().showError(errorMessage(error));
       return false;
     } finally {
       setBusy((current) => ({ ...current, [type]: false }));
@@ -281,10 +312,15 @@ export function CaseView() {
   const isRefinance = caseRow.transactionType === "REFINANCE";
   const data = documents.data;
   const isAssignment = caseRow.purchaseType === "ASSIGNMENT";
-  // The loan type has its own row, with a select.
-  const deal = dealLabels(caseRow).filter((label) => label !== LOAN_TYPE_LABELS[loanTypeOf(caseRow)]);
+  // The loan type and the purchase type have their own rows, with a select.
+  const deal = dealLabels(caseRow).filter(
+    (label) => label !== LOAN_TYPE_LABELS[loanTypeOf(caseRow)] && label !== PURCHASE_TYPE_LABELS.ASSIGNMENT,
+  );
   // Only the ones the backend lists for this loan type.
   const loanDocuments = LOAN_DOCUMENTS.filter((document) => data?.steps.some((step) => step.type === document.type));
+  // On a borrower's case: what they were asked for (the saved list, as their page shows it).
+  const askedTypes = new Set(data ? chosenRequests(data, null).map((request) => request.type) : []);
+  const borrowerName = data?.borrower?.firstName || "the borrower";
 
   // Every document after the applications only needs the applicants. The net worth statement is
   // optional, so nothing waits for it.
@@ -309,6 +345,11 @@ export function CaseView() {
   const applicationStatus = stepOfType("APPLICATION")?.status ?? null;
   const oldCase = !hasStored("APPLICATION") && applicationStatus === null && !data?.borrower;
   const applicationsDone = hasApplicants && (applicationStatus === "DONE" || oldCase);
+  // On an assignment the roles are read from the assignment agreement, with the contract. Once the
+  // contract is read, an applicant still without one is the broker's to set in Deal details.
+  const contractRead = stepOfType("PURCHASE_CONTRACT")?.status === "DONE";
+  const noRole = isAssignment && applicationsDone && contractRead ? applications.filter((application) => application.assignmentRole === null) : [];
+  const rolesMissing = noRole.length > 0;
 
   // Approving also copies the city, price and deposit from the chat, so on a borrower's case
   // these two only count as done once their document was read.
@@ -374,6 +415,9 @@ export function CaseView() {
       state: stateOf(document.type, done, loanHint(document)),
     });
   }
+  // On a borrower's case what they send comes first and what the broker adds last, as on the
+  // Documents page. The sort keeps the order within each part.
+  if (data?.borrower) outline.sort((a, b) => Number(BROKER_ROWS.has(a.id)) - Number(BROKER_ROWS.has(b.id)));
 
   // The few words each overview row shows once its document is read.
   const totalNetWorth = sumAmounts(financialRecords.map((record) => record.netWorth));
@@ -467,9 +511,42 @@ export function CaseView() {
     KINDS[document.id] = document.kind;
     TYPES[document.id] = document.type;
   }
+  // On a borrower's case a missing document says whose move it is.
+  if (data?.borrower) {
+    for (const item of outline) {
+      if (item.state !== "todo" || hasStored(TYPES[item.id])) continue;
+      if (BROKER_ROWS.has(item.id)) values[item.id].note = "You add this";
+      else if (askedTypes.has(TYPES[item.id])) values[item.id].note = "Waiting for " + borrowerName;
+    }
+  }
 
+  // The borrower's part is done once they signed the consent and every required document they were
+  // asked for is in. Then it is the broker's turn: the credit bureau and the appraisal (the borrower
+  // is never asked for them), then the deal details. The window walks them through it.
+  const borrowerFirstName = data?.borrower?.firstName || "The borrower";
+  const asked = data ? chosenRequests(data, null) : [];
+  const borrowerUploads = data ? data.documents.filter((item) => item.uploadedBy === "BORROWER" && item.type !== "CONSENT").length : 0;
+  const borrowerFilesIn =
+    !!data?.borrower && !!data?.consent && borrowerUploads > 0 && asked.every((request) => !request.required || hasStored(request.type));
+  // The broker's part comes in order. First the borrower's files are read (every document but the
+  // broker's own two): the application gives the names the credit scores are matched to. Then the
+  // credit bureau and the appraisal, then the deal details.
+  const unreadSteps = data ? data.steps.filter((step) => step.needsRun && !BROKER_ONLY_TYPES.includes(step.type)) : [];
+  const unreadCount = unreadSteps.reduce((sum, step) => sum + (data?.documents.filter((item) => item.type === step.type).length ?? 0), 0);
+  const readFirst = borrowerFilesIn && unreadCount > 0;
+  const yourTurn = borrowerFilesIn && !readFirst && !(creditDone && appraisalDone);
+  const stillToAdd = [!creditDone && "the credit bureau", !appraisalDone && "the appraisal"].filter(Boolean).join(" and ");
+  const applicationUnread = stepOfType("APPLICATION")?.needsRun ?? false;
+
+  // On a borrower's case the next document is one the broker can do now: not one the borrower is to
+  // send, and the broker's own ones only once the borrower's are in.
+  function brokerCanDoNow(item: DocRow) {
+    if (!data?.borrower) return true;
+    if (BROKER_ROWS.has(item.id)) return borrowerFilesIn;
+    return !askedTypes.has(TYPES[item.id]);
+  }
   // The optional net worth statement never asks to be uploaded next, nor does one already stored.
-  const nextId = outline.find((item) => item.state === "todo" && !item.optional && !hasStored(TYPES[item.id]))?.id;
+  const nextId = outline.find((item) => item.state === "todo" && !item.optional && !hasStored(TYPES[item.id]) && brokerCanDoNow(item))?.id;
   const overview: OverviewRow[] = outline.map((item) => ({
     id: item.id,
     kind: KINDS[item.id],
@@ -544,6 +621,7 @@ export function CaseView() {
     properties,
     onApplicationSaved: handleApplicationSaved,
     onCaseSaved: setCaseRow,
+    onSetRoles: () => navigate("deal-applicants"),
   };
   // Looked up by id on every render, so a move or delete shows in the open preview.
   const previewItem = data?.documents.find((item) => item.documentId === previewId);
@@ -552,6 +630,76 @@ export function CaseView() {
   const hasBorrower = !!data?.borrower;
   const available: CaseSectionId[] = ["overview", "documents", "files", ...(hasBorrower ? (["borrower"] as const) : []), "deal"];
   const { section, target } = sectionOf(hash, available);
+
+
+  // While the borrower's files wait to be read, the Overview (once per visit) and the
+  // notification's "#finish" go to All files, where reading them is the one next step.
+  if (readFirst && hash === "files" && !routedToFiles) setRoutedToFiles(true);
+  const sendToFiles = readFirst && (hash === "finish" || (hash === "" && !routedToFiles));
+  // When that reading ends, the window opens for the reports.
+  if (readFirst !== wasReadFirst) {
+    setWasReadFirst(readFirst);
+    if (!readFirst && yourTurn) {
+      setTurnShown(true);
+      setTurnOpen(true);
+    }
+  }
+  // Arriving once they are read, it opens by itself once per visit, unless put off in this tab.
+  if (yourTurn && !turnShown) {
+    setTurnShown(true);
+    if (!turnPutOff(caseId)) setTurnOpen(true);
+  }
+  const finishAsked = hash === "finish";
+  if (finishAsked !== finishSeen) {
+    setFinishSeen(finishAsked);
+    if (finishAsked && yourTurn) setTurnOpen(true);
+  }
+
+  function handleTurnClosed() {
+    setTurnOpen(false);
+    putOffTurn(caseId);
+    if (window.location.hash === "#finish") clearHash();
+  }
+
+  async function readPending() {
+    try {
+      await documents.run("pending");
+    } catch (error) {
+      notify().showError(errorMessage(error));
+    }
+  }
+
+  async function readType(type: DocumentType) {
+    try {
+      await documents.run("one", type);
+    } catch (error) {
+      notify().showError(errorMessage(error));
+    }
+  }
+
+  // Reads a document's stored files. While the application waits too, everything is read in order,
+  // the application first.
+  function readStored(type: DocumentType) {
+    if (type !== "APPLICATION" && applicationUnread) readPending();
+    else readType(type);
+  }
+
+  // Files stored for a document but not read yet: its block offers to read them (see readStored).
+  function storedUnread(type: DocumentType) {
+    const step = stepOfType(type);
+    if (!step?.needsRun || step.status === "RUNNING") return undefined;
+    const count = data?.documents.filter((item) => item.type === type).length ?? 0;
+    if (count === 0) return undefined;
+    const afterApplication = type !== "APPLICATION" && applicationUnread;
+    const files = count + " file" + (count === 1 ? "" : "s");
+    return {
+      count,
+      failed: step.status === "FAILED",
+      label: afterApplication ? "Read all files" : step.status === "FAILED" ? "Try again" : "Read " + files,
+      note: afterApplication ? "The application is read first: everything else is matched to its names." : undefined,
+      disabled: anyUploadRunning,
+    };
+  }
   const fileCount = data ? data.documents.filter((item) => item.type !== "CONSENT").length : 0;
   const failedStep = !!data?.steps.some((step) => step.status === "FAILED");
   const waitingStep = !!data && !data.running && data.steps.some((step) => step.needsRun);
@@ -588,6 +736,307 @@ export function CaseView() {
     return id === "overview" ? base : base + "#" + id;
   }
 
+  // The credit bureau and the appraisal, as on the Documents page and in the broker's window.
+  function creditBlock(id: string, initiallyOpen: boolean, bulkToggle?: typeof bulk) {
+    return (
+      <DocumentBlock
+        id={id}
+        summary={values["doc-credit"].value}
+        bulk={bulkToggle}
+        initiallyOpen={initiallyOpen}
+        kind="credit"
+        title="Credit bureau"
+        description="Reads each applicant's credit score (Equifax, TransUnion)."
+        done={creditDone}
+        lockedHint={step2Hint}
+        unread={hasStored("CREDIT_BUREAU")}
+        busy={isBusy("CREDIT_BUREAU")}
+        stored={storedUnread("CREDIT_BUREAU")}
+        onReadStored={() => readStored("CREDIT_BUREAU")}
+        onUpload={(files, onStored) => uploadAndRead("CREDIT_BUREAU", files, onStored)}
+        onInvalid={(message) => notify().showError(message)}
+        emptyText="Credit scores appear here after the upload."
+      >
+        {creditDone && <ExtractedValues type="CREDIT_BUREAU" values={extracted} />}
+      </DocumentBlock>
+    );
+  }
+
+  function appraisalBlock(id: string, initiallyOpen: boolean, bulkToggle?: typeof bulk) {
+    return (
+      <DocumentBlock
+        id={id}
+        summary={values["doc-appraisal"].value}
+        bulk={bulkToggle}
+        initiallyOpen={initiallyOpen}
+        kind="appraisal"
+        title="Appraisal"
+        description="Reads the property addresses, the valuations and the property details."
+        done={appraisalDone}
+        lockedHint={step2Hint}
+        unread={hasStored("APPRAISAL")}
+        busy={isBusy("APPRAISAL")}
+        stored={storedUnread("APPRAISAL")}
+        onReadStored={() => readStored("APPRAISAL")}
+        onUpload={(files, onStored) => uploadAndRead("APPRAISAL", files, onStored)}
+        onInvalid={(message) => notify().showError(message)}
+        emptyText="Property addresses and the valuation appear here after the upload."
+      >
+        {hasProperties && <ExtractedValues type="APPRAISAL" values={extracted} />}
+      </DocumentBlock>
+    );
+  }
+
+  // The loan and LTV over every editable value of the deal. The window's copy has its own ids.
+  const loadedCase = caseRow;
+  function dealForm(idPrefix?: string, onAppraisal?: () => void) {
+    return (
+      <div className="flex flex-col gap-12">
+        {summaryError && <p className="text-sm text-[#b3261e]">The loan could not be calculated: {summaryError}</p>}
+        {summary && <LoanFigures summary={summary} />}
+        <DealDetails
+          caseRow={loadedCase}
+          properties={properties}
+          applications={applications}
+          onCaseSaved={setCaseRow}
+          onPropertySaved={handlePropertySaved}
+          onApplicationSaved={handleApplicationSaved}
+          idPrefix={idPrefix}
+          onAppraisal={onAppraisal}
+        />
+      </div>
+    );
+  }
+
+  // The broker's window. The first step only shows what was read from the borrower: that reading
+  // happens on All files, before the window opens.
+  const theirName = borrowerFirstName === "The borrower" ? "the borrower" : borrowerFirstName;
+  const borrowerDocs = data
+    ? data.steps
+        .filter((step) => !BROKER_ONLY_TYPES.includes(step.type))
+        .map((step) => ({ step, count: data.documents.filter((item) => item.type === step.type).length }))
+        .filter((row) => row.count > 0)
+    : [];
+  const unreadLabel = unreadCount + " file" + (unreadCount === 1 ? "" : "s");
+  const turnSteps: TurnStep[] = [
+    {
+      id: "read",
+      label: "Read files",
+      lead: readFirst
+        ? `${unreadLabel} from ${theirName} ${unreadCount === 1 ? "is" : "are"} not read yet. Read them before you add the reports: the application gives the names the scores are matched to.`
+        : `${theirName === "the borrower" ? "The borrower" : theirName}’s documents are read. Here is what was read; open a document on the Documents page to see the values.`,
+      done: !readFirst,
+      render: () => (
+        <TurnReadStep
+          rows={borrowerDocs}
+          unread={unreadCount}
+          running={documents.running}
+          disabled={anyUploadRunning}
+          onRead={readPending}
+        />
+      ),
+    },
+    {
+      id: "credit",
+      label: "Credit bureau",
+      lead: `Pull ${theirName}’s credit report from Equifax or TransUnion, with the consent they signed, and drop it below. It is read as soon as it is uploaded, and each score is matched to an applicant.`,
+      done: creditDone,
+      render: (goTo) => (
+        <>
+          {readFirst && (
+            <p className="borrower-callout mb-4">
+              <span className="min-w-0 flex-[1_1_14rem]">
+                <span className="font-medium text-[var(--color-ink)]">
+                  {unreadLabel} from {theirName} {unreadCount === 1 ? "is" : "are"} not read yet.
+                </span>{" "}
+                Read them first, so the scores are matched to the right applicants.
+              </span>
+              <button type="button" onClick={() => goTo("read")} className="btn btn-secondary btn-sm shrink-0">
+                Go to Read files
+              </button>
+            </p>
+          )}
+          {creditBlock("turn-credit", true)}
+        </>
+      ),
+    },
+    {
+      id: "appraisal",
+      label: "Appraisal",
+      lead: "Drop the appraiser’s report below. It is read as soon as it is uploaded: the valuation and the property details fill in.",
+      done: appraisalDone,
+      render: () => appraisalBlock("turn-appraisal", true),
+    },
+    {
+      id: "deal",
+      label: "Deal details",
+      lead: "Check what was read and fill in what is missing. Saving works out the loan and LTV again.",
+      done: false,
+      render: (goTo) => dealForm("turn-", () => goTo("appraisal")),
+    },
+  ];
+
+  // The blocks of the Documents page. On a borrower's case a missing document they were asked for
+  // says it waits for them.
+  function waitingOn(type: DocumentType) {
+    if (!hasBorrower || !askedTypes.has(type) || hasStored(type)) return undefined;
+    return "Waiting for " + borrowerName;
+  }
+
+  const applicationsBlock = (
+    <DocumentBlock
+      id="doc-applications"
+      waitingOn={waitingOn("APPLICATION")}
+      summary={values["doc-applications"].value}
+      bulk={bulk}
+      initiallyOpen={nextId === "doc-applications"}
+      kind="applications"
+      title="Mortgage applications"
+      description={`Reads the applicant names. Expects ${caseRow.noOfApplicant} applicant${caseRow.noOfApplicant === 1 ? "" : "s"}; a spouse only named on the form is left out.`}
+      done={applicationsDone}
+      unread={hasStored("APPLICATION")}
+      busy={isBusy("APPLICATION")}
+      stored={storedUnread("APPLICATION")}
+      onReadStored={() => readStored("APPLICATION")}
+      onUpload={(files, onStored) => uploadAndRead("APPLICATION", files, onStored)}
+      onInvalid={(message) => notify().showError(message)}
+      emptyText="Applicant names appear here after the upload."
+      action={
+        hasApplicants && (
+          <DeleteApplicants
+            count={applications.length}
+            deleting={deletingApplicants}
+            disabled={anyUploadRunning}
+            onConfirm={handleDeleteApplicants}
+          />
+        )
+      }
+    >
+      {hasApplicants && <ExtractedValues type="APPLICATION" values={extracted} />}
+    </DocumentBlock>
+  );
+
+  const incomeBlock = (
+    <DocumentBlock
+      id="doc-income"
+      waitingOn={waitingOn("ANNUAL_INCOME")}
+      summary={values["doc-income"].value}
+      bulk={bulk}
+      initiallyOpen={nextId === "doc-income"}
+      kind="income"
+      title="T1 / NOA"
+      description="Reads line 15000 total income. Newest tax year wins; an NOA wins over a T1 for the same year."
+      done={incomeDone}
+      lockedHint={step2Hint}
+      unread={hasStored("ANNUAL_INCOME")}
+      busy={isBusy("ANNUAL_INCOME")}
+      stored={storedUnread("ANNUAL_INCOME")}
+      onReadStored={() => readStored("ANNUAL_INCOME")}
+      onUpload={(files, onStored) => uploadAndRead("ANNUAL_INCOME", files, onStored)}
+      onInvalid={(message) => notify().showError(message)}
+      emptyText="Annual income and tax year appear here after the upload."
+    >
+      {hasApplicants && <ExtractedValues type="ANNUAL_INCOME" values={extracted} />}
+    </DocumentBlock>
+  );
+
+  const pnwBlock = (
+    <DocumentBlock
+      id="doc-pnw"
+      waitingOn={waitingOn("NET_WORTH")}
+      summary={values["doc-pnw"].value}
+      bulk={bulk}
+      initiallyOpen={false}
+      kind="pnw"
+      title="Personal net worth"
+      optional
+      description="Reads each statement's net worth, if the borrower provides one."
+      done={hasPnw}
+      lockedHint={step2Hint}
+      unread={hasStored("NET_WORTH")}
+      busy={isBusy("NET_WORTH")}
+      stored={storedUnread("NET_WORTH")}
+      onReadStored={() => readStored("NET_WORTH")}
+      onUpload={(files, onStored) => uploadAndRead("NET_WORTH", files, onStored)}
+      onInvalid={(message) => notify().showError(message)}
+      emptyText="Net worth per statement appears here after the upload. The case and its summary work without it."
+    >
+      {hasPnw && <ExtractedValues type="NET_WORTH" values={extracted} />}
+    </DocumentBlock>
+  );
+
+  const cpsBlock = !isRefinance && (
+    <DocumentBlock
+      id="doc-cps"
+      waitingOn={waitingOn("PURCHASE_CONTRACT")}
+      summary={values["doc-cps"].value}
+      bulk={bulk}
+      initiallyOpen={nextId === "doc-cps"}
+      kind="cps"
+      title="Contract of Purchase and Sale"
+      description={
+        isAssignment
+          ? "Reads the purchase price, the deposit and the completion date, and from the assignment agreement who is the assignor and the assignee."
+          : "Reads the purchase price, the deposit and the completion date."
+      }
+      done={cpsDone}
+      lockedHint={cpsHint}
+      unread={hasStored("PURCHASE_CONTRACT")}
+      busy={isBusy("PURCHASE_CONTRACT")}
+      stored={storedUnread("PURCHASE_CONTRACT")}
+      onReadStored={() => readStored("PURCHASE_CONTRACT")}
+      onUpload={(files, onStored) => uploadAndRead("PURCHASE_CONTRACT", files, onStored)}
+      onInvalid={(message) => notify().showError(message)}
+    >
+      <ExtractedValues type="PURCHASE_CONTRACT" values={extracted} />
+    </DocumentBlock>
+  );
+
+  const loanBlocks = loanDocuments.map((document) => (
+    <DocumentBlock
+      key={document.type}
+      id={document.id}
+      waitingOn={waitingOn(document.type)}
+      summary={values[document.id].value}
+      bulk={bulk}
+      initiallyOpen={false}
+      kind={document.kind}
+      title={document.title}
+      optional
+      description={document.description}
+      done={stepOfType(document.type)?.status === "DONE"}
+      lockedHint={loanHint(document)}
+      unread={hasStored(document.type)}
+      busy={isBusy(document.type)}
+      stored={storedUnread(document.type)}
+      onReadStored={() => readStored(document.type)}
+      onUpload={(files, onStored) => uploadAndRead(document.type, files, onStored)}
+      onInvalid={(message) => notify().showError(message)}
+      emptyText={document.emptyText}
+    >
+      {/* Nothing at all when there is nothing, so the block shows its empty text. */}
+      {hasLoanValues(document.type, caseRow, properties) && <ExtractedValues type={document.type} values={extracted} />}
+    </DocumentBlock>
+  ));
+
+  // On a borrower's case: their part, then the broker's.
+  const borrowerTypes: DocumentType[] = [
+    "APPLICATION",
+    "ANNUAL_INCOME",
+    "NET_WORTH",
+    ...(isRefinance ? [] : (["PURCHASE_CONTRACT"] as const)),
+    ...loanDocuments.map((document) => document.type),
+  ];
+  const borrowerPartDone = applicationsDone && incomeDone && (isRefinance || cpsDone);
+  const brokerPartText =
+    creditDone && appraisalDone
+      ? "The credit bureau and the appraisal are in."
+      : readFirst
+        ? `${borrowerFirstName}\u2019s documents are in. Read them first, on All files, then add these.`
+        : borrowerFilesIn
+          ? `${borrowerFirstName}\u2019s documents are read. Add ${stillToAdd} now.`
+          : `${borrowerFirstName} is not asked for these. Add them once their documents are in.`;
+
   const documentsError = documents.loadError && !data && (
     <p className="card mt-8 flex flex-wrap items-center gap-3 px-4 py-3 text-sm text-[#b3261e]">
       <span className="min-w-0 flex-1">Stored documents could not be loaded: {documents.loadError}</span>
@@ -620,7 +1069,14 @@ export function CaseView() {
         >
           {/* Phones keep the bar for the breadcrumb and the summary. */}
           <span className="hidden sm:contents">
-            <CaseStatus read={documentsDone} total={documentsTotal} busy={anyUploadRunning} />
+            <CaseStatus
+              read={documentsDone}
+              total={documentsTotal}
+              busy={anyUploadRunning}
+              toRead={readFirst}
+              yourTurn={yourTurn}
+              onOpen={readFirst ? () => navigate("files") : yourTurn ? () => setTurnOpen(true) : undefined}
+            />
           </span>
           <Link
             href={summaryHref}
@@ -642,7 +1098,14 @@ export function CaseView() {
             <h1 className="case-title min-w-0 break-words">{caseRow.caseName}</h1>
             <div className="flex items-center gap-2 pt-1.5">
               <span className="sm:hidden">
-                <CaseStatus read={documentsDone} total={documentsTotal} busy={anyUploadRunning} />
+                <CaseStatus
+                  read={documentsDone}
+                  total={documentsTotal}
+                  busy={anyUploadRunning}
+                  toRead={readFirst}
+                  yourTurn={yourTurn}
+                  onOpen={readFirst ? () => navigate("files") : yourTurn ? () => setTurnOpen(true) : undefined}
+                />
               </span>
               <CloseCaseButton caseRow={caseRow} disabled={anyUploadRunning} onSaved={setCaseRow} />
               <DeleteCaseButton
@@ -668,6 +1131,30 @@ export function CaseView() {
             <Property label="Loan type" icon={<DealIcon />}>
               <LoanTypeSelect caseRow={caseRow} disabled={anyUploadRunning} onSaved={handleLoanTypeSaved} />
             </Property>
+            {!isRefinance && (
+              <Property label="Purchase type" icon={<DealIcon />}>
+                <span className="flex min-w-0 flex-col gap-1">
+                  <PurchaseTypeSelect caseRow={caseRow} disabled={anyUploadRunning} onSaved={setCaseRow} />
+                  {rolesMissing ? (
+                    <span className="text-[13px] leading-5 text-[var(--color-muted)]">
+                      No role yet for {noRole.map((application) => application.name).join(" and ")}. Set{" "}
+                      {noRole.length === 1 ? "it" : "them"} in{" "}
+                      <button type="button" onClick={() => navigate("deal-applicants")} className="link">
+                        Deal details
+                      </button>
+                      , or read the purchase contract again.
+                    </span>
+                  ) : (
+                    isAssignment &&
+                    !contractRead && (
+                      <span className="text-[13px] leading-5 text-[var(--color-muted)]">
+                        The assignor and the assignee are read from the assignment agreement, uploaded with the purchase contract.
+                      </span>
+                    )
+                  )}
+                </span>
+              </Property>
+            )}
             <Property label="Applicants" icon={<PeopleIcon />}>
               {hasApplicants ? (
                 <>
@@ -706,6 +1193,37 @@ export function CaseView() {
             </Property>
           </dl>
         </header>
+
+        {(readFirst || yourTurn) && (
+          <section
+            aria-labelledby="turn-card-title"
+            className="mt-10 flex flex-col gap-5 rounded-[16px] border border-[var(--color-frame)] p-5 sm:flex-row sm:items-center sm:p-6"
+          >
+            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-[12px] bg-[var(--color-warm)]" aria-hidden="true">
+              <DocArt kind={readFirst ? "applications" : creditDone ? "appraisal" : "credit"} size={30} weight={2} />
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="eyebrow">Your turn</p>
+              <h2 id="turn-card-title" className="mt-1 text-[17px] font-semibold tracking-[-0.01em]">
+                {borrowerFirstName}&rsquo;s documents are {readFirst ? "in" : "read"}.
+              </h2>
+              <p className="mt-1 text-sm text-[var(--color-muted)]">
+                {readFirst
+                  ? `Read ${unreadLabel} first, on All files. Then add the credit bureau and the appraisal.`
+                  : `Add ${stillToAdd}, then check the deal details.`}
+              </p>
+            </div>
+            {readFirst ? (
+              <button type="button" onClick={() => navigate("files")} className="btn btn-primary group shrink-0 self-start sm:self-center">
+                Go to All files <Arrow />
+              </button>
+            ) : (
+              <button type="button" onClick={() => setTurnOpen(true)} className="btn btn-primary group shrink-0 self-start sm:self-center">
+                Continue <Arrow />
+              </button>
+            )}
+          </section>
+        )}
 
         <KeyFigures figures={figures} className="mt-10" />
         <DocumentsOverview rows={overview} onOpen={navigate} className="mt-12" />
@@ -767,167 +1285,85 @@ export function CaseView() {
         />
         {documentsError}
 
-        <StepLabel number={1} done={applicationsDone} text="Who is applying. Everything else is matched to these names." />
-        <DocumentBlock
-          id="doc-applications"
-          summary={values["doc-applications"].value}
-          bulk={bulk}
-          initiallyOpen={nextId === "doc-applications"}
-          kind="applications"
-          title="Mortgage applications"
-          description={`Reads the applicant names${isAssignment ? ", and who is the assignor and the assignee" : ""}. Expects ${caseRow.noOfApplicant} applicant${caseRow.noOfApplicant === 1 ? "" : "s"}; a spouse only named on the form is left out.`}
-          done={applicationsDone}
-          unread={hasStored("APPLICATION")}
-          busy={isBusy("APPLICATION")}
-          onUpload={(files, onStored) => uploadAndRead("APPLICATION", files, onStored)}
-          onInvalid={toast.showError}
-          emptyText="Applicant names appear here after the upload."
-          action={
-            hasApplicants && (
-              <DeleteApplicants
-                count={applications.length}
-                deleting={deletingApplicants}
-                disabled={anyUploadRunning}
-                onConfirm={handleDeleteApplicants}
-              />
-            )
-          }
-        >
-          {hasApplicants && <ExtractedValues type="APPLICATION" values={extracted} />}
-        </DocumentBlock>
-
-        <StepLabel
-          number={2}
-          done={step2Count === step2Required.length}
-          text={`Credit, income, net worth and property, in any order. ${step2Count} of ${step2Required.length} done; net worth is optional.`}
-        />
-        <div className="doc-list">
-          <DocumentBlock
-            id="doc-credit"
-            summary={values["doc-credit"].value}
-            bulk={bulk}
-            initiallyOpen={nextId === "doc-credit"}
-            kind="credit"
-            title="Credit bureau"
-            description="Reads each applicant's credit score (Equifax, TransUnion)."
-            done={creditDone}
-            lockedHint={step2Hint}
-            unread={hasStored("CREDIT_BUREAU")}
-            busy={isBusy("CREDIT_BUREAU")}
-            onUpload={(files, onStored) => uploadAndRead("CREDIT_BUREAU", files, onStored)}
-            onInvalid={toast.showError}
-            emptyText="Credit scores appear here after the upload."
-          >
-            {creditDone && <ExtractedValues type="CREDIT_BUREAU" values={extracted} />}
-          </DocumentBlock>
-
-          <DocumentBlock
-            id="doc-income"
-            summary={values["doc-income"].value}
-            bulk={bulk}
-            initiallyOpen={nextId === "doc-income"}
-            kind="income"
-            title="T1 / NOA"
-            description="Reads line 15000 total income. Newest tax year wins; an NOA wins over a T1 for the same year."
-            done={incomeDone}
-            lockedHint={step2Hint}
-            unread={hasStored("ANNUAL_INCOME")}
-            busy={isBusy("ANNUAL_INCOME")}
-            onUpload={(files, onStored) => uploadAndRead("ANNUAL_INCOME", files, onStored)}
-            onInvalid={toast.showError}
-            emptyText="Annual income and tax year appear here after the upload."
-          >
-            {hasApplicants && <ExtractedValues type="ANNUAL_INCOME" values={extracted} />}
-          </DocumentBlock>
-
-          <DocumentBlock
-            id="doc-pnw"
-            summary={values["doc-pnw"].value}
-            bulk={bulk}
-            initiallyOpen={false}
-            kind="pnw"
-            title="Personal net worth"
-            optional
-            description="Reads each statement's net worth, if the borrower provides one."
-            done={hasPnw}
-            lockedHint={step2Hint}
-            unread={hasStored("NET_WORTH")}
-            busy={isBusy("NET_WORTH")}
-            onUpload={(files, onStored) => uploadAndRead("NET_WORTH", files, onStored)}
-            onInvalid={toast.showError}
-            emptyText="Net worth per statement appears here after the upload. The case and its summary work without it."
-          >
-            {hasPnw && <ExtractedValues type="NET_WORTH" values={extracted} />}
-          </DocumentBlock>
-
-          <DocumentBlock
-            id="doc-appraisal"
-            summary={values["doc-appraisal"].value}
-            bulk={bulk}
-            initiallyOpen={nextId === "doc-appraisal"}
-            kind="appraisal"
-            title="Appraisal"
-            description="Reads the property addresses, the valuations and the property details."
-            done={appraisalDone}
-            lockedHint={step2Hint}
-            unread={hasStored("APPRAISAL")}
-            busy={isBusy("APPRAISAL")}
-            onUpload={(files, onStored) => uploadAndRead("APPRAISAL", files, onStored)}
-            onInvalid={toast.showError}
-            emptyText="Property addresses and the valuation appear here after the upload."
-          >
-            {hasProperties && <ExtractedValues type="APPRAISAL" values={extracted} />}
-          </DocumentBlock>
-
-          {!isRefinance && (
-            <DocumentBlock
-              id="doc-cps"
-              summary={values["doc-cps"].value}
-              bulk={bulk}
-              initiallyOpen={nextId === "doc-cps"}
-              kind="cps"
-              title="Contract of Purchase and Sale"
-              description="Reads the purchase price, the deposit and the completion date."
-              done={cpsDone}
-              lockedHint={cpsHint}
-              unread={hasStored("PURCHASE_CONTRACT")}
-              busy={isBusy("PURCHASE_CONTRACT")}
-              onUpload={(files, onStored) => uploadAndRead("PURCHASE_CONTRACT", files, onStored)}
-              onInvalid={toast.showError}
+        {hasBorrower ? (
+          <div className="mt-10 flex flex-col gap-8">
+            <DocGroup
+              id="group-borrower"
+              step={1}
+              who={
+                <Monogram
+                  name={[data?.borrower?.firstName, data?.borrower?.lastName].filter(Boolean).join(" ") || "Borrower"}
+                  size="sm"
+                  className="doc-group-avatar"
+                />
+              }
+              title={"From " + borrowerName}
+              text={`What ${borrowerName} uploads on their page, the application first. You can add files here too.`}
+              count={`${borrowerTypes.filter(hasStored).length} of ${borrowerTypes.length} sent`}
+              done={borrowerPartDone}
             >
-              <ExtractedValues type="PURCHASE_CONTRACT" values={extracted} />
-            </DocumentBlock>
-          )}
+              {applicationsBlock}
+              {incomeBlock}
+              {pnwBlock}
+              {cpsBlock}
+              {loanBlocks}
+            </DocGroup>
 
-          {loanDocuments.map((document) => (
-            <DocumentBlock
-              key={document.type}
-              id={document.id}
-              summary={values[document.id].value}
-              bulk={bulk}
-              initiallyOpen={false}
-              kind={document.kind}
-              title={document.title}
-              optional
-              description={document.description}
-              done={stepOfType(document.type)?.status === "DONE"}
-              lockedHint={loanHint(document)}
-              unread={hasStored(document.type)}
-              busy={isBusy(document.type)}
-              onUpload={(files, onStored) => uploadAndRead(document.type, files, onStored)}
-              onInvalid={toast.showError}
-              emptyText={document.emptyText}
+            <DocGroup
+              id="group-broker"
+              step={2}
+              who={
+                <span aria-hidden="true" className="monogram doc-group-avatar doc-group-avatar-you">
+                  <YouIcon />
+                </span>
+              }
+              title="From you"
+              text={brokerPartText}
+              count={`${(["CREDIT_BUREAU", "APPRAISAL"] as const).filter(hasStored).length} of 2 added`}
+              done={creditDone && appraisalDone}
+              action={
+                readFirst ? (
+                  <button type="button" onClick={() => navigate("files")} className="btn btn-secondary btn-sm group">
+                    Go to All files <Arrow />
+                  </button>
+                ) : (
+                  yourTurn && (
+                    <button type="button" onClick={() => setTurnOpen(true)} className="btn btn-primary btn-sm group">
+                      Continue <Arrow />
+                    </button>
+                  )
+                )
+              }
             >
-              {/* Nothing at all when there is nothing, so the block shows its empty text. */}
-              {hasLoanValues(document.type, caseRow, properties) && <ExtractedValues type={document.type} values={extracted} />}
-            </DocumentBlock>
-          ))}
-        </div>
+              {creditBlock("doc-credit", nextId === "doc-credit", bulk)}
+              {appraisalBlock("doc-appraisal", nextId === "doc-appraisal", bulk)}
+            </DocGroup>
+          </div>
+        ) : (
+          <>
+            <StepLabel number={1} done={applicationsDone} text="Who is applying. Everything else is matched to these names." />
+            {applicationsBlock}
+
+            <StepLabel
+              number={2}
+              done={step2Count === step2Required.length}
+              text={`Credit, income, net worth and property, in any order. ${step2Count} of ${step2Required.length} done; net worth is optional.`}
+            />
+            <div className="doc-list">
+              {creditBlock("doc-credit", nextId === "doc-credit", bulk)}
+              {incomeBlock}
+              {pnwBlock}
+              {appraisalBlock("doc-appraisal", nextId === "doc-appraisal", bulk)}
+              {cpsBlock}
+              {loanBlocks}
+            </div>
+          </>
+        )}
       </div>
 
       <div hidden={section !== "files"} className="section-in">
         {data ? (
-          <DocumentsBoard documents={documents} data={data} onPreview={setPreviewId} />
+          <DocumentsBoard documents={documents} data={data} onPreview={setPreviewId} readFirstFor={readFirst ? borrowerFirstName : null} />
         ) : (
           <SectionHeader title={SECTION_LABELS.files} description="Every stored file, grouped by what it is for." />
         )}
@@ -956,19 +1392,23 @@ export function CaseView() {
             " loan uses. Type or correct any value: the loan and LTV are worked out again from what is saved."
           }
         />
-        <div className="mt-8 flex flex-col gap-12">
-          {summaryError && <p className="text-sm text-[#b3261e]">The loan could not be calculated: {summaryError}</p>}
-          {summary && <LoanFigures summary={summary} />}
-          <DealDetails
-            caseRow={caseRow}
-            properties={properties}
-            applications={applications}
-            onCaseSaved={setCaseRow}
-            onPropertySaved={handlePropertySaved}
-            onApplicationSaved={handleApplicationSaved}
-          />
-        </div>
+        <div className="mt-8">{dealForm()}</div>
       </div>
+
+      {sendToFiles && <ReplaceHash to="files" />}
+
+      {borrowerFilesIn && (
+        <BrokerTurnDialog
+          open={turnOpen}
+          title={readFirst ? `${borrowerFirstName}\u2019s documents are in` : `${borrowerFirstName}\u2019s documents are read`}
+          subtitle="Read their files, add the two reports only you can get, then check the deal."
+          steps={turnSteps}
+          summaryHref={summaryHref}
+          summaryReady={hasApplicants}
+          onClose={handleTurnClosed}
+          onToastReady={setTurnToast}
+        />
+      )}
 
       {data && previewItem && (
         <PreviewDialog
@@ -982,6 +1422,88 @@ export function CaseView() {
       )}
     </Shell>
   );
+}
+
+// The documents the broker adds on a borrower's case; the borrower is never asked for them.
+const BROKER_ROWS = new Set(["doc-credit", "doc-appraisal"]);
+
+// Moves the page to a section by itself, without a new history entry.
+function ReplaceHash({ to }: { to: string }) {
+  useEffect(() => {
+    replaceSection(to);
+  }, [to]);
+  return null;
+}
+
+// The window's first step: the borrower's documents and whether each is read. While some are not,
+// the one button reads them all, in order.
+function TurnReadStep({
+  rows,
+  unread,
+  running,
+  disabled,
+  onRead,
+}: {
+  rows: { step: PipelineStep; count: number }[];
+  unread: number;
+  running: boolean;
+  disabled: boolean;
+  onRead: () => void;
+}) {
+  return (
+    <div className="flex flex-col gap-4">
+      {unread > 0 && (
+        <div className="stored-files">
+          <span className="stored-files-mark" aria-hidden="true" />
+          <span className="min-w-0 flex-[1_1_12rem] text-[14px] leading-5">
+            {running ? "Reading. This can take a minute." : "Reading fills in the case from them. It uses AI credits."}
+          </span>
+          <button type="button" onClick={onRead} disabled={disabled} className="btn btn-primary btn-sm shrink-0">
+            {running ? "Reading…" : "Read " + unread + " file" + (unread === 1 ? "" : "s")}
+          </button>
+        </div>
+      )}
+      <ul className="doc-list">
+        {rows.map(({ step, count }) => {
+          const state = groupState(step, count);
+          const kind = DOCUMENT_KIND[step.type];
+          return (
+            <li key={step.type} className="doc-block -mx-3 flex items-center gap-4 px-3 py-3 sm:-mx-4 sm:px-4">
+              <span className="doc-tile flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px] bg-[var(--color-warm)]" aria-hidden="true">
+                {kind && <DocArt kind={kind} size={26} weight={2} />}
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-[15px] font-medium">{DOCUMENT_TYPE_LABELS[step.type]}</span>
+                <span className="block text-[13px] leading-5 text-[var(--color-muted)]">
+                  {count} file{count === 1 ? "" : "s"}
+                </span>
+              </span>
+              {state && <GroupChip state={state} />}
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
+// "Later" on the broker's window holds for this browser tab: it opens by itself again in a new one.
+const TURN_LATER_KEY = "os.broker.turn-later.";
+
+function turnPutOff(caseId: string): boolean {
+  try {
+    return window.sessionStorage.getItem(TURN_LATER_KEY + caseId) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function putOffTurn(caseId: string) {
+  try {
+    window.sessionStorage.setItem(TURN_LATER_KEY + caseId, "1");
+  } catch {
+    // Storage is blocked: the window opens again on the next visit.
+  }
 }
 
 // A document of the case, as the overview and the sections list it.
@@ -1121,6 +1643,70 @@ function StepLabel({ number, done, text }: { number: number; done: boolean; text
         <span className="text-[var(--color-muted)]">{text}</span>
       </p>
     </div>
+  );
+}
+
+/*
+ * One part of a borrower's case on the Documents page: whose documents these are, in a hairline card
+ * of its own. The warm header says who, what for and how many are in; the documents follow.
+ */
+function DocGroup({
+  id,
+  step,
+  who,
+  title,
+  text,
+  count,
+  done,
+  action,
+  children,
+}: {
+  id: string;
+  step: number;
+  who: React.ReactNode;
+  title: string;
+  text: string;
+  count: string;
+  done: boolean;
+  action?: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  return (
+    <section aria-labelledby={id} className="doc-group">
+      <header className="doc-group-head">
+        {who}
+        <div className="min-w-0 flex-[1_1_12rem]">
+          <p className="eyebrow">Step {step}</p>
+          <h2 id={id} className="mt-px flex items-center gap-2 text-[17px] leading-[22px] font-semibold tracking-[-0.015em]">
+            {title}
+            {done && (
+              <span className="chip chip-done pop-in">
+                <svg viewBox="0 0 16 16" width="11" height="11" fill="none" aria-hidden="true">
+                  <path d="M3.5 8.5l3 3 6-7" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+                Done
+              </span>
+            )}
+          </h2>
+          <p className="mt-1 text-[13px] leading-[18px] text-pretty text-[var(--color-muted)]">{text}</p>
+        </div>
+        {/* On a phone the count wraps under the text, starting where it starts (40px avatar + 16px gap). */}
+        <div className="flex w-full shrink-0 items-center justify-between gap-3 pl-14 sm:ml-auto sm:w-auto sm:justify-start sm:pl-0">
+          <span className="text-[13px] font-medium text-[var(--color-muted)] tabular-nums">{count}</span>
+          {action}
+        </div>
+      </header>
+      <div className="doc-list doc-group-list">{children}</div>
+    </section>
+  );
+}
+
+function YouIcon() {
+  return (
+    <svg viewBox="0 0 16 16" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" aria-hidden="true">
+      <circle cx="8" cy="5.5" r="2.5" />
+      <path d="M3.2 13.5c.7-2.4 2.5-3.8 4.8-3.8s4.1 1.4 4.8 3.8" />
+    </svg>
   );
 }
 

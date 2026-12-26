@@ -174,17 +174,53 @@ export function KeyFigures({ figures, className = "" }: { figures: KeyFigure[]; 
 }
 
 // Ready, in progress, reading or new: the case's state in one word, beside its title.
-export function CaseStatus({ read, total, busy }: { read: number; total: number; busy: boolean }) {
+// `yourTurn`: the borrower's documents are in and the broker's part (credit bureau, appraisal) is not.
+// toRead: the borrower's files are in but not read yet. yourTurn: they are read, and the credit
+// bureau and the appraisal are the broker's to add. With onOpen, either one is a button to that
+// next step (All files, or the broker's window), so it can be reached again from any section.
+export function CaseStatus({
+  read,
+  total,
+  busy,
+  toRead = false,
+  yourTurn = false,
+  onOpen,
+}: {
+  read: number;
+  total: number;
+  busy: boolean;
+  toRead?: boolean;
+  yourTurn?: boolean;
+  onOpen?: () => void;
+}) {
   const ready = read === total && !busy;
-  const label = busy ? "Reading" : ready ? "Ready" : read === 0 ? "Waiting for files" : "In progress";
-  const color = ready ? ART.green : read === 0 && !busy ? "#b4b3b0" : ART.orange;
+  const label = busy ? "Reading" : ready ? "Ready" : toRead ? "Files to read" : yourTurn ? "Your turn" : read === 0 ? "Waiting for files" : "In progress";
+  const color = ready ? ART.green : read === 0 && !busy && !yourTurn && !toRead ? "#b4b3b0" : ART.orange;
+  const hint = label === "Files to read" ? "Go to All files to read them" : label === "Your turn" ? "Open your next steps" : null;
+
+  const dot = (
+    <span className="relative flex h-2 w-2">
+      {busy && <span className="absolute inset-0 animate-ping rounded-full opacity-60" style={{ background: color }} />}
+      <span className="relative h-2 w-2 rounded-full" style={{ background: color }} />
+    </span>
+  );
+  const look = "pop-in inline-flex h-7 shrink-0 items-center gap-2 rounded-[8px] bg-[#f1f0ee] px-2.5 text-[13px] font-medium text-[var(--color-ink-2)]";
+
+  if (onOpen && hint) {
+    return (
+      <button key={label} type="button" onClick={onOpen} title={hint} aria-label={label + ": " + hint} className={look + " status-action"}>
+        {dot}
+        {label}
+        <svg viewBox="0 0 16 16" width="11" height="11" fill="none" aria-hidden="true" className="status-action-arrow -mr-0.5">
+          <path d="M6 3.5 10.5 8 6 12.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      </button>
+    );
+  }
 
   return (
-    <span key={label} className="pop-in inline-flex h-7 shrink-0 items-center gap-2 rounded-[8px] bg-[#f1f0ee] px-2.5 text-[13px] font-medium text-[var(--color-ink-2)]">
-      <span className="relative flex h-2 w-2">
-        {busy && <span className="absolute inset-0 animate-ping rounded-full opacity-60" style={{ background: color }} />}
-        <span className="relative h-2 w-2 rounded-full" style={{ background: color }} />
-      </span>
+    <span key={label} className={look}>
+      {dot}
       {label}
     </span>
   );

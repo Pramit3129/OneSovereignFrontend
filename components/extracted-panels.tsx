@@ -63,7 +63,17 @@ export function ExtractedPanel({
 }
 
 // Step 1: applicant names, and on an assignment who is the assignor and the assignee.
-export function ApplicantNames({ applications, showRoles = false }: { applications: Application[]; showRoles?: boolean }) {
+// On an assignment each applicant shows their role. One without a role says so, with onSetRole as
+// the way to set it (once the applications are read: a placeholder has nothing to set yet).
+export function ApplicantNames({
+  applications,
+  showRoles = false,
+  onSetRole,
+}: {
+  applications: Application[];
+  showRoles?: boolean;
+  onSetRole?: () => void;
+}) {
   return (
     <ol className="stagger flex flex-col text-sm">
       {applications.map((application, index) => (
@@ -74,9 +84,19 @@ export function ApplicantNames({ applications, showRoles = false }: { applicatio
         >
           <PersonDot name={application.name} index={index} />
           <span className="min-w-0 flex-1 truncate font-medium">{application.name}</span>
-          {/* A role the documents did not give is left out, not shown as empty. */}
           {showRoles && application.assignmentRole && (
             <span className="chip">{ASSIGNMENT_ROLE_LABELS[application.assignmentRole]}</span>
+          )}
+          {showRoles && !application.assignmentRole && onSetRole && (
+            <span className="flex shrink-0 items-center gap-2">
+              <span className="chip">
+                <span className="h-1.5 w-1.5 rounded-full bg-[#f2994a]" aria-hidden="true" />
+                No role
+              </span>
+              <button type="button" onClick={onSetRole} className="link text-[13px]" aria-label={"Set the assignment role of " + application.name}>
+                Set it
+              </button>
+            </span>
           )}
           <span className="text-xs text-[var(--color-faint)] tabular-nums">Applicant {index + 1}</span>
         </li>

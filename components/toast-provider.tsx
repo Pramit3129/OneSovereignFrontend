@@ -5,7 +5,7 @@ import { createContext, useCallback, useContext, useState } from "react";
 type ToastKind = "success" | "error";
 type Toast = { id: number; kind: ToastKind; message: string };
 
-type ToastApi = {
+export type ToastApi = {
   showSuccess: (message: string) => void;
   showError: (message: string) => void;
 };

@@ -782,6 +782,123 @@ body {
 .doc-list > .doc-block[data-drag="true"] + .doc-block::before {
   opacity: 0;
 }
+/*
+ * A borrower's case splits the documents by who provides them: one card per part, like an inset
+ * grouped list. Its header says whose they are. Everything sits on one grid, so the eye runs down a
+ * single column:
+ *   - the avatar sits where the document tiles sit, and is the same 40px;
+ *   - the header text starts where the document titles start (40px tile + 16px gap);
+ *   - the count ends where the chevrons end;
+ *   - the hairlines between documents start at the text, as in an inset grouped list.
+ * The card's outline is drawn above its contents, so the grey header never hides it.
+ */
+.doc-group {
+  --group-inset: 1rem;
+  position: relative;
+  border-radius: 20px;
+  background: #fff;
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.03),
+    0 4px 16px -6px rgba(0, 0, 0, 0.05);
+}
+@media (min-width: 640px) {
+  .doc-group {
+    --group-inset: 1.25rem;
+  }
+}
+.doc-group::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.07);
+  pointer-events: none;
+}
+.doc-group-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1rem;
+  padding: 1.125rem var(--group-inset);
+  border-radius: 20px 20px 0 0;
+  background: var(--color-warm);
+  box-shadow: inset 0 -1px 0 rgba(0, 0, 0, 0.05);
+}
+/* The documents: each block reaches 4px short of the card's edge, so a dragged-over block lights
+   up as a rounded inset pill inside the card instead of touching its outline. */
+.doc-group-list {
+  padding: 0.25rem calc(var(--group-inset) - 0.75rem);
+}
+.doc-group-list > .doc-block {
+  margin-inline: 0;
+  padding-inline: 0.75rem;
+  border-radius: 16px;
+}
+.doc-group-list > .doc-block + .doc-block::before {
+  left: calc(0.75rem + 3.5rem);
+  right: 0.75rem;
+}
+/* Declared ahead of .monogram, so the header's selector carries the weight. */
+.doc-group-head > .doc-group-avatar {
+  width: 2.5rem;
+  height: 2.5rem;
+  font-size: 0.875rem;
+  letter-spacing: 0.01em;
+}
+.doc-group-head > .doc-group-avatar-you {
+  background: linear-gradient(180deg, #3a3a3c 0%, #1d1d1f 100%);
+}
+/* Files on the case that are not read yet, in a document block: one line and the button that reads
+   them. An orange dot, like "To read" on All files; red once a read failed. */
+.stored-files {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1rem;
+  padding: 0.875rem 1rem;
+  border-radius: 14px;
+  background: var(--color-warm);
+}
+.stored-files-mark {
+  width: 0.5rem;
+  height: 0.5rem;
+  flex-shrink: 0;
+  border-radius: 9999px;
+  background: #f2994a;
+}
+.stored-files[data-failed] .stored-files-mark {
+  background: #d93d32;
+}
+/* The case status as a button ("Your turn", "Files to read"): a darker fill on hover, a press, and
+   the arrow nudging toward where it goes. */
+.status-action {
+  transition:
+    background-color 150ms var(--ease-out-soft),
+    transform 100ms var(--ease-out-soft);
+}
+.status-action:hover {
+  background: #e7e6e3;
+  color: var(--color-ink);
+}
+.status-action:active {
+  transform: scale(0.97);
+}
+.status-action:focus-visible {
+  outline: 2px solid var(--color-ink);
+  outline-offset: 2px;
+}
+.status-action-arrow {
+  transition: transform 200ms var(--ease-out-soft);
+}
+.status-action:hover .status-action-arrow {
+  transform: translateX(2px);
+}
+@media (prefers-reduced-motion: reduce) {
+  .status-action,
+  .status-action-arrow {
+    transition: none;
+  }
+}
 /* The whole block is a drop target; it lights up while files are dragged over it. */
 .doc-block[data-drag="true"] {
   background: var(--color-warm);
@@ -1633,6 +1750,112 @@ tr:focus-within .row-action,
 }
 .preview-dialog::backdrop {
   background: rgba(15, 15, 15, 0.28);
+}
+
+/* The broker's part of a borrower's case: a sheet with the steps at the top, the step's work in the
+   middle (it scrolls) and Back / Next at the bottom. One height for every step, so switching does
+   not make the sheet jump. */
+.turn-dialog {
+  width: min(46rem, calc(100vw - 1rem));
+  height: min(52rem, calc(100dvh - 2rem));
+  max-width: none;
+  max-height: none;
+  margin: auto;
+  overflow: hidden;
+  border: 1px solid var(--color-frame);
+  border-radius: 16px;
+  background: #fff;
+  color: var(--color-ink);
+  box-shadow: var(--shadow-float);
+  padding: 0;
+}
+.turn-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+.turn-dialog::backdrop {
+  background: rgba(15, 15, 15, 0.28);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .turn-dialog[open] {
+    animation: turn-in 260ms var(--ease-spring);
+  }
+  .turn-dialog[open]::backdrop {
+    animation: turn-fade 200ms ease-out;
+  }
+}
+@keyframes turn-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+}
+@keyframes turn-fade {
+  from {
+    opacity: 0;
+  }
+}
+/* The steps as tabs on the header's bottom edge: the open one is underlined in ink. */
+.turn-steps {
+  display: flex;
+  gap: 1.25rem;
+  margin-top: 1rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.turn-step {
+  position: relative;
+  display: flex;
+  max-width: 100%;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.25rem 0 0.75rem;
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+  font-weight: 500;
+  white-space: nowrap;
+  color: var(--color-muted);
+  transition: color 150ms ease;
+}
+.turn-step:hover {
+  color: var(--color-ink);
+}
+.turn-step[aria-current="step"] {
+  color: var(--color-ink);
+}
+.turn-step[aria-current="step"]::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 -1px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--color-ink);
+}
+.turn-step-mark {
+  display: inline-flex;
+  width: 1.125rem;
+  height: 1.125rem;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  font-size: 0.6875rem;
+  background: var(--color-warm);
+  color: var(--color-ink-2);
+  box-shadow: inset 0 0 0 1px var(--color-line);
+  transition:
+    background-color 200ms ease,
+    color 200ms ease;
+}
+.turn-step[aria-current="step"] .turn-step-mark {
+  background: var(--color-ink);
+  color: #fff;
+  box-shadow: none;
+}
+.turn-step[data-done] .turn-step-mark {
+  background: #3ba676;
+  color: #fff;
+  box-shadow: none;
 }
 
 /* The case header's Delete button: a light pill like the others, red on hover, while the bin's lid

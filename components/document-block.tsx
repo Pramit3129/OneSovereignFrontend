@@ -21,6 +21,12 @@ type Props = {
   lockedHint?: string;
   // Files are stored for this document but have not been read.
   unread?: boolean;
+  // Someone else is to upload it ("Waiting for Pramit"): said in place of "To upload".
+  waitingOn?: string;
+  // Files already stored for it that are not read yet, such as the borrower's: a row offers to read
+  // them with onReadStored. `label` names the button, `note` says why when it is not "Read 2 files".
+  stored?: { count: number; failed: boolean; label: string; note?: string; disabled: boolean };
+  onReadStored?: () => void;
   // True while the extraction request is running.
   busy: boolean;
   // Calls `onStored` for each file once it is saved, so a retry does not add it twice.
@@ -51,6 +57,9 @@ export function DocumentBlock({
   optional = false,
   lockedHint,
   unread = false,
+  waitingOn,
+  stored,
+  onReadStored,
   busy,
   onUpload,
   onInvalid,
@@ -217,7 +226,7 @@ export function DocumentBlock({
                 {title}
               </button>
             </h3>
-            <StatusChip state={state} selected={files.length} unread={unread} />
+            <StatusChip state={state} selected={files.length} unread={unread} waitingOn={waitingOn} />
             {optional && state !== "done" && files.length === 0 && <span className="chip chip-muted">Optional</span>}
           </div>
           <p className={"mt-0.5 max-w-xl truncate text-[13px] leading-5 text-[var(--color-muted)] " + (open ? "sm:whitespace-normal" : "")}>{subline}</p>
@@ -253,6 +262,8 @@ export function DocumentBlock({
                 )}
               </div>
             )}
+
+            {stored && onReadStored && !busy && files.length === 0 && <StoredFiles stored={stored} onRead={onReadStored} />}
 
             {showDropzone && (
               <button
@@ -304,7 +315,27 @@ export function DocumentBlock({
   );
 }
 
-function StatusChip({ state, selected, unread }: { state: DocState; selected: number; unread: boolean }) {
+// Files on the case for this document that are not read yet, and the button that reads them.
+function StoredFiles({ stored, onRead }: { stored: NonNullable<Props["stored"]>; onRead: () => void }) {
+  const files = stored.count + " file" + (stored.count === 1 ? "" : "s");
+  const line = stored.failed
+    ? files + " could not be read. All files says why."
+    : files + (stored.count === 1 ? " is" : " are") + " uploaded but not read yet.";
+  return (
+    <div className="stored-files rise-in" data-failed={stored.failed || undefined}>
+      <span className="stored-files-mark" aria-hidden="true" />
+      <span className="min-w-0 flex-[1_1_12rem]">
+        <span className="block text-[14px] leading-5 text-[var(--color-ink)]">{line}</span>
+        {stored.note && <span className="mt-0.5 block text-[13px] leading-5 text-[var(--color-muted)]">{stored.note}</span>}
+      </span>
+      <button type="button" onClick={onRead} disabled={stored.disabled} className="btn btn-primary btn-sm shrink-0">
+        {stored.label}
+      </button>
+    </div>
+  );
+}
+
+function StatusChip({ state, selected, unread, waitingOn }: { state: DocState; selected: number; unread: boolean; waitingOn?: string }) {
   if (state === "busy") {
     return (
       <span className="chip">
@@ -337,7 +368,7 @@ function StatusChip({ state, selected, unread }: { state: DocState; selected: nu
   return (
     <span className="chip chip-muted">
       <span className="h-1.5 w-1.5 rounded-full border border-current" aria-hidden="true" />
-      {unread ? "Needs reading" : "To upload"}
+      {unread ? "Needs reading" : (waitingOn ?? "To upload")}
     </span>
   );
 }
@@ -384,7 +415,7 @@ function SelectedFiles({
       </ul>
       <div className="mt-1.5 flex flex-wrap items-center gap-1.5 border-t border-[var(--color-frame)] px-1 pt-2.5 pb-1">
         <button type="button" onClick={onSubmit} className="btn btn-primary btn-sm group">
-          Read {files.length} file{files.length === 1 ? "" : "s"}
+          Upload and read {files.length} file{files.length === 1 ? "" : "s"}
           <span aria-hidden="true" className="transition-transform duration-200 group-hover:translate-x-0.5">
             →
           </span>

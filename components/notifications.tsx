@@ -116,7 +116,8 @@ export function NotificationBell({ align }: { align: "left" | "right" }) {
             {items?.map((item) => (
               <li key={item.notificationId}>
                 <Link
-                  href={"/cases/" + item.caseId}
+                  // "All required documents are in" opens the broker's part of the case.
+                  href={"/cases/" + item.caseId + (item.kind === "REQUIRED_DOCUMENTS_READY" ? "#finish" : "")}
                   onClick={() => setOpen(false)}
                   className="flex gap-2.5 rounded-[8px] px-3 py-2.5 transition-colors duration-150 hover:bg-[var(--color-warm)]"
                 >

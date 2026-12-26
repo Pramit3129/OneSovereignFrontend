@@ -9,7 +9,7 @@ import { explainError } from "@/lib/pipeline-errors";
 import type { CaseDocument, CaseDocuments, DocumentType, PipelineMode, PipelineStep } from "@/lib/types";
 
 import { SectionHeader } from "./case-sections";
-import { DOCUMENT_KIND } from "./document-requests";
+import { BROKER_ONLY_TYPES, DOCUMENT_KIND } from "./document-requests";
 import { DocArt } from "./landing-art";
 import { MoveSelect } from "./move-select";
 import { useToast } from "./toast-provider";
@@ -22,6 +22,9 @@ type Props = {
   documents: CaseDocumentsState;
   data: CaseDocuments;
   onPreview: (documentId: string) => void;
+  // The borrower's first name once their documents are in and still to be read: reading them is
+  // the broker's first job, so the panel says so.
+  readFirstFor?: string | null;
 };
 
 function plural(count: number, word: string): string {
@@ -36,7 +39,7 @@ function plural(count: number, word: string): string {
 type Tone = "busy" | "failed" | "todo" | "done" | "empty";
 type ReadingStatus = { tone: Tone; title: string; detail: string; toRead: number; readable: number };
 
-function readingStatus(data: CaseDocuments, files: CaseDocument[]): ReadingStatus {
+function readingStatus(data: CaseDocuments, files: CaseDocument[], readFirstFor: string | null): ReadingStatus {
   const count = (type: DocumentType) => files.filter((item) => item.type === type).length;
   const withFiles = data.steps.filter((step) => count(step.type) > 0);
   const toRead = data.steps.filter((step) => step.needsRun).reduce((sum, step) => sum + count(step.type), 0);
@@ -45,7 +48,14 @@ function readingStatus(data: CaseDocuments, files: CaseDocument[]): ReadingStatu
   const base = { toRead, readable };
 
   if (data.running) {
-    return { ...base, tone: "busy", title: "Reading the documents", detail: "This can take a minute. The case fills in as each document finishes." };
+    return {
+      ...base,
+      tone: "busy",
+      title: readFirstFor ? "Reading " + readFirstFor + "\u2019s documents" : "Reading the documents",
+      detail: readFirstFor
+        ? "This can take a minute. Once it is done, you add the credit bureau and the appraisal."
+        : "This can take a minute. The case fills in as each document finishes.",
+    };
   }
   if (failed.length > 0) {
     return {
@@ -53,6 +63,15 @@ function readingStatus(data: CaseDocuments, files: CaseDocument[]): ReadingStatu
       tone: "failed",
       title: (failed.length === 1 ? DOCUMENT_TYPE_LABELS[failed[0].type] : plural(failed.length, "document")) + " could not be read",
       detail: (failed.length === 1 ? "Its row" : "Each row marked Failed") + " below says what went wrong and how to fix it.",
+    };
+  }
+  if (toRead > 0 && readFirstFor) {
+    return {
+      ...base,
+      tone: "todo",
+      title: readFirstFor + "\u2019s documents are in",
+      detail:
+        "Read them first: the application gives the names everything else is matched to. Then you add the credit bureau and the appraisal.",
     };
   }
   if (toRead > 0) {
@@ -91,7 +110,7 @@ function readingStatus(data: CaseDocuments, files: CaseDocument[]): ReadingStatu
 }
 
 // Every stored document, grouped by what it is for: the "All files" section of the case.
-export function DocumentsBoard({ documents, data, onPreview }: Props) {
+export function DocumentsBoard({ documents, data, onPreview, readFirstFor = null }: Props) {
   const toast = useToast();
   const [starting, setStarting] = useState(false);
   const [askingRestart, setAskingRestart] = useState(false);
@@ -100,13 +119,16 @@ export function DocumentsBoard({ documents, data, onPreview }: Props) {
   const [movingFrom, setMovingFrom] = useState<DocumentType | null>(null);
 
   const types: DocumentType[] = data.steps.map((step) => step.type);
+  // On a borrower's case what they sent comes first and the broker's own two last, as on the
+  // Documents page. The sort keeps the order within each part.
+  if (data.borrower) types.sort((a, b) => Number(BROKER_ONLY_TYPES.includes(a)) - Number(BROKER_ONLY_TYPES.includes(b)));
   // Files kept from before the loan type changed: still shown, so they can be moved or deleted.
   for (const item of data.documents) {
     if (item.type !== "CONSENT" && item.type !== "OTHER" && !types.includes(item.type)) types.push(item.type);
   }
   types.push("OTHER");
   const files = data.documents.filter((item) => types.includes(item.type));
-  const status = readingStatus(data, files);
+  const status = readingStatus(data, files, readFirstFor);
 
   // The page reports the result when the run ends; here only a refusal to start is shown.
   async function start(mode: PipelineMode, type?: DocumentType) {
@@ -151,7 +173,14 @@ export function DocumentsBoard({ documents, data, onPreview }: Props) {
     }
   }
 
-  const canReadAll = !data.running && status.readable > 0;
+  // While the borrower's files wait to be read, "Read 9 files" is the one thing to do here.
+  const canReadAll = !data.running && status.readable > 0 && !readFirstFor;
+  // A document is read on its own only once the application is: everything is matched to its names.
+  const applicationUnread = !!data.steps.find((step) => step.type === "APPLICATION")?.needsRun;
+  function canReadOne(type: DocumentType) {
+    if (readFirstFor) return false;
+    return type === "APPLICATION" || !applicationUnread;
+  }
 
   // Closing the question puts keyboard focus back on the button that asked it.
   function cancelRestart() {
@@ -240,6 +269,8 @@ export function DocumentsBoard({ documents, data, onPreview }: Props) {
             types={types}
             data={data}
             step={data.steps.find((step) => step.type === type)}
+            canRead={canReadOne(type)}
+            readFirst={!!readFirstFor}
             movingFrom={movingFrom}
             onLift={setMovingFrom}
             onRun={() => start("one", type)}
@@ -273,10 +304,10 @@ function StatusMark({ tone }: { tone: Tone }) {
   );
 }
 
-type GroupState = "Reading" | "Failed" | "To read" | "Read";
+export type GroupState = "Reading" | "Failed" | "To read" | "Read";
 
 // The reading state of one document, or null when there is nothing to say (no files, never read).
-function groupState(step: PipelineStep | undefined, count: number): GroupState | null {
+export function groupState(step: PipelineStep | undefined, count: number): GroupState | null {
   if (step?.status === "RUNNING") return "Reading";
   if (!step || count === 0) return null;
   if (step.status === "FAILED") return "Failed";
@@ -284,7 +315,7 @@ function groupState(step: PipelineStep | undefined, count: number): GroupState |
   return "Read";
 }
 
-function GroupChip({ state }: { state: GroupState }) {
+export function GroupChip({ state }: { state: GroupState }) {
   if (state === "Reading") {
     return (
       <span className="chip">
@@ -331,6 +362,8 @@ function DocumentGroup({
   types,
   data,
   step,
+  canRead,
+  readFirst,
   movingFrom,
   onLift,
   onRun,
@@ -343,6 +376,10 @@ function DocumentGroup({
   types: DocumentType[];
   data: CaseDocuments;
   step: PipelineStep | undefined;
+  // False while this document should wait to be read with the rest (see canReadOne).
+  canRead: boolean;
+  // The borrower's files are waiting to be read, all at once from the panel above.
+  readFirst: boolean;
   movingFrom: DocumentType | null;
   onLift: (type: DocumentType | null) => void;
   onRun: () => void;
@@ -403,6 +440,7 @@ function DocumentGroup({
     else if (state === "Read" && step.finishedAt) note = count + " · read " + formatTimeAgo(step.finishedAt);
     else note = count;
   } else if (type === "OTHER") note = "Anything else for the case. Kept, never read.";
+  else if (data.borrower && BROKER_ONLY_TYPES.includes(type)) note = "No files yet · you add this";
   else if (data.borrower) note = asked ? "No files yet · asked from " + data.borrower.firstName : "No files yet · not asked from the borrower";
   else note = "No files yet";
 
@@ -455,7 +493,7 @@ function DocumentGroup({
           <p className="mt-0.5 text-[13px] leading-5 text-[var(--color-muted)]">{note}</p>
         </div>
         <div className="flex shrink-0 items-center gap-1">
-          {step && items.length > 0 && state !== "Reading" && (
+          {step && items.length > 0 && state !== "Reading" && (canRead || (state === "Read" && !readFirst)) && (
             <button
               type="button"
               onClick={onRun}

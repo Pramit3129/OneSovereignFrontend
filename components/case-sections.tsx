@@ -139,6 +139,8 @@ export function sectionOf(hash: string, available: CaseSectionId[]): { section: 
   if (hash.startsWith("doc-")) return { section: "documents", target: hash };
   // The old in-page anchor for the deal details.
   if (hash === "deal-details") return { section: "deal", target: null };
+  // A part of the deal details, such as "deal-applicants": the section, then a glide to it.
+  if (hash.startsWith("deal-")) return { section: "deal", target: hash };
   const found = available.find((id) => id === hash);
   return { section: found ?? "overview", target: null };
 }
@@ -150,6 +152,21 @@ export function goToSection(hash: string) {
     const url = hash === "overview" ? window.location.pathname + window.location.search : "#" + hash;
     window.history.pushState(null, "", url);
   }
+  window.dispatchEvent(new Event(CHANGE_EVENT));
+}
+
+// Opens a section in place of the current one, without a new history entry: going back skips the
+// page it left. For a move the page makes by itself, not one the broker clicked.
+export function replaceSection(hash: string) {
+  const path = window.location.pathname + window.location.search;
+  window.history.replaceState(null, "", hash === "overview" ? path : path + "#" + hash);
+  window.dispatchEvent(new Event(CHANGE_EVENT));
+}
+
+// Drops a hash that is not a section ("#finish", which only opens a window) without a new history
+// entry, so going back does not open it again.
+export function clearHash() {
+  window.history.replaceState(null, "", window.location.pathname + window.location.search);
   window.dispatchEvent(new Event(CHANGE_EVENT));
 }
 

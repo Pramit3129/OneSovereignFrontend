@@ -14,6 +14,7 @@ import { useToast } from "../toast-provider";
 import { FieldGrid, filledCount } from "./field-grid";
 import {
   APPLICANT_FIELDS,
+  ASSIGNMENT_ROLE_FIELD,
   CASE_GROUPS,
   changedValues,
   type Draft,
@@ -31,9 +32,22 @@ type Props = {
   onCaseSaved: (caseRow: Case) => void;
   onPropertySaved: (property: Property) => void;
   onApplicationSaved: (application: Application) => void;
+  // Starts the section ids, when the form shows twice on the page (in the broker's window too).
+  idPrefix?: string;
+  // Where "Go to the appraisal" leads. Left out: the appraisal on the Documents page.
+  onAppraisal?: () => void;
 };
 
-export function DealDetails({ caseRow, properties, applications, onCaseSaved, onPropertySaved, onApplicationSaved }: Props) {
+export function DealDetails({
+  caseRow,
+  properties,
+  applications,
+  onCaseSaved,
+  onPropertySaved,
+  onApplicationSaved,
+  idPrefix = "",
+  onAppraisal,
+}: Props) {
   const toast = useToast();
   // Only what was typed, per record id. Everything else shows the stored value.
   const [edits, setEdits] = useState<Record<string, Edits>>({});
@@ -60,9 +74,11 @@ export function DealDetails({ caseRow, properties, applications, onCaseSaved, on
     const fields = propertyGroups(property).flatMap((group) => group.fields);
     return { id: property.propertyId, changes: changedValues(fields, property, edits[property.propertyId]) };
   });
+  // An assignment also names who assigns the contract and who takes it over.
+  const applicantFields = caseRow.purchaseType === "ASSIGNMENT" ? [ASSIGNMENT_ROLE_FIELD, ...APPLICANT_FIELDS] : APPLICANT_FIELDS;
   const applicantChanges = applications.map((application) => ({
     id: application.applicationId,
-    changes: changedValues(APPLICANT_FIELDS, application, edits[application.applicationId]),
+    changes: changedValues(applicantFields, application, edits[application.applicationId]),
   }));
 
   let changed = Object.keys(caseChanges).length;
@@ -121,7 +137,7 @@ export function DealDetails({ caseRow, properties, applications, onCaseSaved, on
           return (
             <Section
               key={group.title}
-              id={"deal-" + group.title.toLowerCase().replace(/\W+/g, "-")}
+              id={idPrefix + "deal-" + group.title.toLowerCase().replace(/\W+/g, "-")}
               title={group.title}
               art={SECTION_ART[group.title]}
               progress={progress(fields, caseRow, caseRow.caseId)}
@@ -137,10 +153,14 @@ export function DealDetails({ caseRow, properties, applications, onCaseSaved, on
         })}
 
         {properties.length === 0 && (
-          <Section id="deal-property" title="Property" art="appraisal" note="Added when the appraisal is read">
+          <Section id={idPrefix + "deal-property"} title="Property" art="appraisal" note="Added when the appraisal is read">
             <div className="form-group flex flex-wrap items-center justify-between gap-3 px-4 py-3.5">
               <p className="text-sm text-[var(--color-muted)]">Upload the appraisal and its address and values fill in here.</p>
-              <a href="#doc-appraisal" onClick={sectionClick("doc-appraisal", goToSection)} className="btn btn-secondary btn-sm">
+              <a
+                href="#doc-appraisal"
+                onClick={sectionClick("doc-appraisal", onAppraisal ? () => onAppraisal() : goToSection)}
+                className="btn btn-secondary btn-sm"
+              >
                 Go to the appraisal
               </a>
             </div>
@@ -151,7 +171,7 @@ export function DealDetails({ caseRow, properties, applications, onCaseSaved, on
           return (
             <Section
               key={property.propertyId}
-              id={"deal-property-" + index}
+              id={idPrefix + "deal-property-" + index}
               title={properties.length > 1 ? "Property " + (index + 1) : "Property"}
               art="appraisal"
               note={property.proposedAddress}
@@ -181,13 +201,13 @@ export function DealDetails({ caseRow, properties, applications, onCaseSaved, on
 
         {applications.length > 0 && (
           <Section
-            id="deal-applicants"
+            id={idPrefix + "deal-applicants"}
             title={applications.length === 1 ? "Applicant" : "Applicants"}
             art="pnw"
             note="Net worth is worked out from these only when there is no net worth statement."
             progress={{
-              filled: applications.reduce((sum, item) => sum + filledCount(APPLICANT_FIELDS, item, edits[item.applicationId]), 0),
-              total: applications.length * APPLICANT_FIELDS.length,
+              filled: applications.reduce((sum, item) => sum + filledCount(applicantFields, item, edits[item.applicationId]), 0),
+              total: applications.length * applicantFields.length,
             }}
           >
             <div className="form-group">
@@ -196,7 +216,7 @@ export function DealDetails({ caseRow, properties, applications, onCaseSaved, on
                   key={application.applicationId}
                   caption={application.name}
                   bare
-                  fields={APPLICANT_FIELDS}
+                  fields={applicantFields}
                   row={application}
                   edits={edits[application.applicationId] ?? {}}
                   onEdit={(name, draft) => edit(application.applicationId, name, draft)}

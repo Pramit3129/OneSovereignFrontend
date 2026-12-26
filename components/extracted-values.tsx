@@ -27,6 +27,8 @@ export type CaseValues = {
   properties: Property[];
   onApplicationSaved: (application: Application) => void;
   onCaseSaved: (caseRow: Case) => void;
+  // Opens the deal details where an applicant's assignment role is set.
+  onSetRoles?: () => void;
 };
 
 // Null when there is nothing to show for the type.
@@ -36,7 +38,11 @@ export function ExtractedValues({ type, values }: { type: DocumentType; values: 
   if (type === "APPLICATION" && applications.length > 0) {
     return (
       <ExtractedPanel label={values.applicationsDone ? "Extracted" : "On the case, not read from an application yet"}>
-        <ApplicantNames applications={applications} showRoles={caseRow.purchaseType === "ASSIGNMENT"} />
+        <ApplicantNames
+          applications={applications}
+          showRoles={caseRow.purchaseType === "ASSIGNMENT"}
+          onSetRole={values.applicationsDone ? values.onSetRoles : undefined}
+        />
         <AssetFields applications={applications} />
       </ExtractedPanel>
     );
