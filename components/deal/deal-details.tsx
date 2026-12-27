@@ -4,7 +4,7 @@
 
 import { useState } from "react";
 
-import { errorMessage, updateApplication, updateCase, updateProperty } from "@/lib/api";
+import { errorMessage, updateApplication, updateCase, updateProperty, writeDealStory } from "@/lib/api";
 import { loanTypeOf } from "@/lib/format";
 import type { Application, Case, Property } from "@/lib/types";
 
@@ -36,7 +36,11 @@ type Props = {
   idPrefix?: string;
   // Where "Go to the appraisal" leads. Left out: the appraisal on the Documents page.
   onAppraisal?: () => void;
+  // The documents are being read: the purpose and exit texts cannot be asked for meanwhile.
+  documentsRunning: boolean;
 };
+
+const STORY_FIELDS = ["purpose", "useOfFunds", "exitStrategy"];
 
 export function DealDetails({
   caseRow,
@@ -47,6 +51,7 @@ export function DealDetails({
   onApplicationSaved,
   idPrefix = "",
   onAppraisal,
+  documentsRunning,
 }: Props) {
   const toast = useToast();
   // Only what was typed, per record id. Everything else shows the stored value.
@@ -96,6 +101,21 @@ export function DealDetails({
     });
   }
 
+  // A story box typed in and emptied again is no change. Kept as one, it would hide a text the
+  // server writes later, and wipe it on the next save.
+  function editCase(name: string, draft: Draft) {
+    const stored = (caseRow as Record<string, unknown>)[name];
+    if (STORY_FIELDS.includes(name) && !stored && String(draft).trim() === "") {
+      setEdits((current) => {
+        const caseEdits = { ...current[caseRow.caseId] };
+        delete caseEdits[name];
+        return { ...current, [caseRow.caseId]: caseEdits };
+      });
+      return;
+    }
+    edit(caseRow.caseId, name, draft);
+  }
+
   // One record at a time, so a failure keeps only what was not saved.
   async function save(event: React.FormEvent) {
     event.preventDefault();
@@ -111,7 +131,10 @@ export function DealDetails({
         onPropertySaved(await updateProperty(id, changes));
         forget(id);
       }
-      for (const { id, changes } of applicantChanges) {
+      // Cleared roles go first: the server refuses a change that puts every applicant on one side.
+      const cleared = applicantChanges.filter((item) => item.changes.assignmentRole === null);
+      const others = applicantChanges.filter((item) => item.changes.assignmentRole !== null);
+      for (const { id, changes } of [...cleared, ...others]) {
         if (Object.keys(changes).length === 0) continue;
         onApplicationSaved(await updateApplication(id, changes));
         forget(id);
@@ -142,11 +165,19 @@ export function DealDetails({
               art={SECTION_ART[group.title]}
               progress={progress(fields, caseRow, caseRow.caseId)}
             >
+              {group.title === "Purpose and exit" && (
+                <DealStory
+                  caseRow={caseRow}
+                  hasProperty={properties.length > 0}
+                  documentsRunning={documentsRunning}
+                  onWritten={onCaseSaved}
+                />
+              )}
               <FieldGrid
                 fields={fields}
                 row={caseRow}
                 edits={edits[caseRow.caseId] ?? {}}
-                onEdit={(name, draft) => edit(caseRow.caseId, name, draft)}
+                onEdit={editCase}
               />
             </Section>
           );
@@ -256,6 +287,78 @@ export function DealDetails({
         )}
       </div>
     </form>
+  );
+}
+
+// Asks the server to write the blank purpose and exit texts, and shows what to check in them.
+function DealStory({
+  caseRow,
+  hasProperty,
+  documentsRunning,
+  onWritten,
+}: {
+  caseRow: Case;
+  hasProperty: boolean;
+  documentsRunning: boolean;
+  onWritten: (caseRow: Case) => void;
+}) {
+  const toast = useToast();
+  const [generating, setGenerating] = useState(false);
+  const [notes, setNotes] = useState<string[]>([]);
+  const blank = !caseRow.purpose || !caseRow.useOfFunds || !caseRow.exitStrategy;
+
+  async function generate() {
+    if (generating) return;
+    setGenerating(true);
+    setNotes([]);
+    try {
+      const result = await writeDealStory(caseRow.caseId);
+      onWritten(result.case);
+      setNotes(result.brokerNotes);
+      toast.showSuccess("Purpose and exit written. Check them before sending.");
+    } catch (error) {
+      toast.showError(errorMessage(error));
+    } finally {
+      setGenerating(false);
+    }
+  }
+
+  // While generating, the server also reports the case as running, so that comes first.
+  let text = "Write these from the case and its documents. Only empty boxes are filled.";
+  if (!generating) {
+    if (documentsRunning) text = "Wait until the documents are read.";
+    else if (!hasProperty) text = "Upload the appraisal first, then these can be written.";
+  }
+
+  return (
+    <>
+      {blank && (
+        <div className="form-group flex flex-wrap items-center justify-between gap-3 px-4 py-3.5">
+          <p className="text-sm text-[var(--color-muted)]">{text}</p>
+          <button
+            type="button"
+            onClick={generate}
+            disabled={generating || documentsRunning || !hasProperty}
+            className="btn btn-secondary btn-sm"
+          >
+            {generating ? "Generating…" : "Generate"}
+          </button>
+        </div>
+      )}
+      {notes.length > 0 && (
+        <div className="form-group flex flex-col items-start gap-2 px-4 py-3.5">
+          <h3 className="text-sm font-medium">Check before sending</h3>
+          <ul className="list-disc pl-5 text-sm leading-6 text-[var(--color-muted)]">
+            {notes.map((note) => (
+              <li key={note}>{note}</li>
+            ))}
+          </ul>
+          <button type="button" onClick={() => setNotes([])} className="btn btn-ghost btn-sm">
+            Dismiss
+          </button>
+        </div>
+      )}
+    </>
   );
 }
 

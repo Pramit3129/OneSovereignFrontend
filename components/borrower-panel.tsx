@@ -61,12 +61,12 @@ export function BorrowerPanel({ data, onPreview }: { data: CaseDocuments; onPrev
               <h2 id="borrower-name" className="truncate text-[19px] leading-6 font-semibold tracking-[-0.015em]">
                 {name}
               </h2>
-              <p className="mt-0.5 truncate text-sm text-[var(--color-muted)]">{borrower.email ?? "Applied through the chatbot"}</p>
+              <p className="mt-0.5 truncate text-sm text-[var(--color-muted)]">{borrower.notificationEmail || "Applied through the chatbot"}</p>
             </div>
           </div>
           <div className="flex shrink-0 gap-2">
-            {borrower.email && (
-              <a href={"mailto:" + borrower.email} className="btn btn-secondary btn-sm gap-2" title={borrower.email}>
+            {borrower.notificationEmail && (
+              <a href={"mailto:" + borrower.notificationEmail} className="btn btn-secondary btn-sm gap-2" title={borrower.notificationEmail}>
                 <MailIcon />
                 Email
               </a>
@@ -92,17 +92,17 @@ export function BorrowerPanel({ data, onPreview }: { data: CaseDocuments; onPrev
                   </button>
                 </>
               ) : (
-                "Send them the consent link"
+                "Waiting for them to sign"
               )
             }
           />
           <Figure
             label="Document list"
             tone={!data.requestsSaved ? "todo" : draft !== null ? "todo" : "done"}
-            value={data.requestsSaved ? "Sent" : "Not sent"}
+            value={data.requestsSaved ? "Saved" : "Default"}
             note={
               !data.requestsSaved
-                ? "Save it below to send it"
+                ? "They are asked for the default list"
                 : draft !== null
                   ? "You have unsaved changes"
                   : asked.length + (asked.length === 1 ? " document asked" : " documents asked")
@@ -114,7 +114,7 @@ export function BorrowerPanel({ data, onPreview }: { data: CaseDocuments; onPrev
             value={data.requestsSaved ? `${received} of ${asked.length}` : "—"}
             note={
               !data.requestsSaved
-                ? "Once the list is sent"
+                ? "Once you save the list"
                 : received === 0
                   ? "None uploaded yet"
                   : requiredMissing
@@ -139,7 +139,8 @@ export function BorrowerPanel({ data, onPreview }: { data: CaseDocuments; onPrev
           Links to send
         </h2>
         <p className="mt-1 text-sm text-[var(--color-muted)]">
-          Emails are not sent yet, so copy a link and send it to {firstName} yourself.
+          {firstName} is emailed these links automatically: the consent form on approval, the upload page after signing. Copy one here if they
+          need it again.
         </p>
         <ul className="list-rule mt-3">
           <SendRow kind="consent" title="Consent form" hint="The borrower signs this first" label="Consent link" url={base + "/consent"} />

@@ -16,6 +16,8 @@ export type Field = {
   types?: LoanType[];
   hint?: string;
   required?: boolean;
+  // For money that can be below zero.
+  signed?: boolean;
   choices?: Choice[];
   // For a list: the fields of one row, and the text of its add button.
   columns?: Field[];
@@ -200,11 +202,22 @@ export const ASSIGNMENT_ROLE_FIELD: Field = {
   kind: "choice",
   hint: "Read from the assignment agreement, with the contract.",
   choices: [
-    { value: "", label: "Not set" },
+    { value: "", label: "No role" },
     { value: "ASSIGNOR", label: "Assignor" },
     { value: "ASSIGNEE", label: "Assignee" },
   ],
 };
+
+// Changed on the summary itself only, so they are not part of the Deal details form.
+export const CASE_NAME_FIELD: Field = { name: "caseName", label: "Case name", kind: "text", required: true };
+export const APPLICANT_SUMMARY_FIELDS: Field[] = [
+  { name: "name", label: "Client name", kind: "text", required: true },
+  { name: "creditScore", label: "Credit score", kind: "integer" },
+  { name: "annualIncome", label: "Annual income", kind: "money" },
+  { name: "taxYear", label: "Tax year", kind: "integer" },
+];
+export const NET_WORTH_FIELD: Field = { name: "netWorth", label: "Net worth", kind: "money", signed: true };
+export const CAPTION_FIELD: Field = { name: "caption", label: "Caption", kind: "text" };
 
 export function fieldsFor(fields: Field[], loanType: LoanType): Field[] {
   return fields.filter((field) => !field.types || field.types.includes(loanType));

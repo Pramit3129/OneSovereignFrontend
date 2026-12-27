@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
-import { listIntakes } from "@/lib/api";
+import { listEmailChanges, listIntakes } from "@/lib/api";
 import { clearToken } from "@/lib/auth";
 
 import { NotificationBell } from "./notifications";
@@ -14,18 +14,33 @@ const LINKS = [
   { href: "/cases", label: "Cases" },
 ];
 
-// How many requests wait for a decision. Read again on every page change, so the count follows
-// approvals and rejections.
+const PENDING_CHANGED = "pending-requests-changed";
+
+// For a decision made without leaving the page: every pending count reads again.
+export function refreshPendingCount() {
+  window.dispatchEvent(new Event(PENDING_CHANGED));
+}
+
+// How many requests wait for a decision: chatbot requests and email changes. Read again on every
+// page change, so the count follows approvals and rejections.
 export function usePendingCount(): number {
   const pathname = usePathname();
   const [count, setCount] = useState(0);
   useEffect(() => {
     let alive = true;
-    listIntakes("PENDING")
-      .then((list) => alive && setCount(list.length))
-      .catch(() => alive && setCount(0));
+    async function load() {
+      // Each list fails on its own, so one does not hide the other's count.
+      const [intakes, emailChanges] = await Promise.all([
+        listIntakes("PENDING").catch(() => []),
+        listEmailChanges("PENDING").catch(() => []),
+      ]);
+      if (alive) setCount(intakes.length + emailChanges.length);
+    }
+    load();
+    window.addEventListener(PENDING_CHANGED, load);
     return () => {
       alive = false;
+      window.removeEventListener(PENDING_CHANGED, load);
     };
   }, [pathname]);
   return count;

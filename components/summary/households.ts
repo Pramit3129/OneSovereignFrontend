@@ -39,14 +39,18 @@ export function joinNames(names: string[]): string {
   return names.slice(0, -1).join(", ") + " and " + names[names.length - 1];
 }
 
-// The template's client line: "They have a combined annual income of … and a combined net worth of …".
+// The template's client line: "Combined annual income of … and combined net worth of …." Only what is
+// known is said, so it can be empty.
 export function clientFigures(household: Household): string {
   const combined = household.members.length > 1 ? "combined " : "";
   const income = household.lead.combinedAnnualIncome;
   const netWorth = household.lead.netWorth;
   const source = household.lead.netWorthSource === "APPLICATION" ? " (from the application)" : "";
-  const incomeText = income === null ? `${combined}annual income not set` : `${combined}annual income of ${formatMoney(income)}`;
-  const worthText = netWorth === null ? `${combined}net worth not set` : `${combined}net worth of ${formatMoney(netWorth)}${source}`;
-  const text = `${incomeText} and ${worthText}.`;
+
+  const parts: string[] = [];
+  if (income !== null) parts.push(`${combined}annual income of ${formatMoney(income)}`);
+  if (netWorth !== null) parts.push(`${combined}net worth of ${formatMoney(netWorth)}${source}`);
+  if (parts.length === 0) return "";
+  const text = parts.join(" and ") + ".";
   return text.charAt(0).toUpperCase() + text.slice(1);
 }

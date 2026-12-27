@@ -1,4 +1,5 @@
 import type {
+  AcceptEmailChangeResult,
   Application,
   ApplicationUpdate,
   ApproveResult,
@@ -8,9 +9,11 @@ import type {
   CaseUpdate,
   ConsentEmailResult,
   ConsentRecords,
+  DealStoryResult,
   DocumentPreview,
   DocumentRequest,
   DocumentType,
+  EmailChange,
   ExecutiveSummary,
   FinancialRecord,
   Intake,
@@ -20,6 +23,7 @@ import type {
   PipelineMode,
   Property,
   PropertyUpdate,
+  SummaryPicture,
 } from "./types";
 import { clearToken, getToken } from "./auth";
 
@@ -161,6 +165,14 @@ export function updateProperty(propertyId: string, changes: PropertyUpdate) {
   return sendJson<Property>("PATCH", "/properties/" + propertyId, changes);
 }
 
+export function createFinancialRecord(data: { applicationId: string; netWorthType: "INDIVIDUAL"; netWorth: number | null }) {
+  return sendJson<FinancialRecord>("POST", "/financial-records", data);
+}
+
+export function updateFinancialRecord(financialRecordId: string, data: { netWorth: number | null }) {
+  return sendJson<FinancialRecord>("PATCH", "/financial-records/" + financialRecordId, data);
+}
+
 // Stored documents
 
 function caseUrl(caseId: string) {
@@ -231,6 +243,11 @@ export function getExecutiveSummary(caseId: string) {
   return requestUrl<ExecutiveSummary>(API_URL + "/executive-summary/" + caseId);
 }
 
+// Writes the blank ones of purpose, use of funds and exit strategy. The AI takes up to a minute.
+export function writeDealStory(caseId: string) {
+  return requestUrl<DealStoryResult>(API_URL + "/executive-summary/" + caseId + "/deal-story", { method: "POST" });
+}
+
 // Broker login
 
 export function brokerLogin(username: string, password: string) {
@@ -272,6 +289,22 @@ export function emailConsentLink(intakeId: string) {
   return requestUrl<ConsentEmailResult>(API_URL + "/intakes/" + intakeId + "/email", { method: "POST" });
 }
 
+// Email change requests
+
+export function listEmailChanges(decision?: IntakeDecision) {
+  const query = decision ? "?decision=" + decision : "";
+  return requestUrl<EmailChange[]>(API_URL + "/email-changes" + query);
+}
+
+// Changes the address, then emails the consent link there for every approved open case.
+export function acceptEmailChange(emailChangeId: string) {
+  return requestUrl<AcceptEmailChangeResult>(API_URL + "/email-changes/" + emailChangeId + "/accept", { method: "POST" });
+}
+
+export function rejectEmailChange(emailChangeId: string) {
+  return requestUrl<EmailChange>(API_URL + "/email-changes/" + emailChangeId + "/reject", { method: "POST" });
+}
+
 // Extra guidance for errors that mean an earlier step is missing.
 export const ERROR_HINTS: Record<string, string> = {
   no_applicants: "Read the mortgage applications (step 1) first.",
@@ -280,6 +313,7 @@ export const ERROR_HINTS: Record<string, string> = {
   assignment_roles_missing: "An assignment needs the assignor's and the assignee's application forms.",
   cps_not_used_for_refinance: "A refinance has no purchase contract.",
   intake_locked: "This request was already decided.",
+  email_change_not_found: "The borrower may have asked for a different address since.",
   ai_unavailable: "Set OPENAI_API_KEY on the backend.",
   storage_unavailable: "Set the GCS settings on the backend.",
   upload_missing: "Add the file again.",
@@ -298,4 +332,40 @@ export function errorMessage(error: unknown): string {
   }
   if (error instanceof Error) return error.message;
   return "Something went wrong.";
+}
+
+// The pictures of the summary. Every call answers with the whole list: the shown ones in order,
+// then the rest.
+
+async function pictureRequest(caseId: string, path: string, init: RequestInit = {}) {
+  const result = await requestUrl<{ pictures: SummaryPicture[] }>(caseUrl(caseId) + "/pictures" + path, init);
+  return result.pictures;
+}
+
+export function listPictures(caseId: string) {
+  return pictureRequest(caseId, "");
+}
+
+export function uploadPicture(caseId: string, file: File) {
+  const body = new FormData();
+  body.append("pictures", file);
+  return pictureRequest(caseId, "", { method: "POST", body });
+}
+
+// Exactly these are shown, in this order.
+export function setPictureOrder(caseId: string, pictureIds: string[]) {
+  return pictureRequest(caseId, "/order", jsonInit("PUT", { pictureIds }));
+}
+
+export function updatePictureCaption(caseId: string, pictureId: string, caption: string | null) {
+  return pictureRequest(caseId, "/" + pictureId, jsonInit("PATCH", { caption }));
+}
+
+export function deletePicture(caseId: string, pictureId: string) {
+  return pictureRequest(caseId, "/" + pictureId, { method: "DELETE" });
+}
+
+// Reads the uploaded appraisal again. Takes up to a minute.
+export function extractPictures(caseId: string) {
+  return pictureRequest(caseId, "/extract", { method: "POST" });
 }

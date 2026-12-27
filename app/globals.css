@@ -4360,3 +4360,54 @@ li + li > .data-row:first-child {
     transition: none;
   }
 }
+
+/* ---------- Editing on the summary ---------- */
+/* A value that can be changed, outlined lightly. Print shows the plain value instead. */
+.edit-value {
+  display: inline-block;
+  max-width: 100%;
+  min-width: 2rem;
+  vertical-align: top;
+  text-align: inherit;
+  border-radius: 4px;
+  outline: 1px dashed rgba(0, 0, 0, 0.3);
+  outline-offset: 2px;
+  cursor: pointer;
+}
+.edit-value:hover {
+  background: var(--color-warm);
+}
+.edit-value:focus-visible {
+  outline: 2px solid var(--color-ink);
+}
+/* The editor keeps its own type, whatever the value it replaces was set in. */
+.editor {
+  min-width: 9rem;
+  text-align: left;
+  white-space: normal;
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+  font-weight: 400;
+  letter-spacing: 0;
+  color: var(--color-ink);
+}
+/* In the narrow cells of the borrower table the editor lies over the table, as wide as the section. */
+.editor-floats {
+  position: relative;
+}
+.editor-floats .editor {
+  position: absolute;
+  left: 0;
+  right: 0;
+  z-index: 10;
+  padding: 0.75rem;
+  background: white;
+  border-radius: 10px;
+  box-shadow: var(--shadow-float);
+}
+/* A cover figure being edited takes the whole row. */
+@media screen {
+  .cover-figures .key-cell:has(.editor) {
+    grid-column: 1 / -1;
+  }
+}
