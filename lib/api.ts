@@ -9,6 +9,7 @@ import type {
   CaseUpdate,
   ConsentEmailResult,
   ConsentRecords,
+  CustomRequestDraft,
   DealStoryResult,
   DocumentPreview,
   DocumentRequest,
@@ -183,8 +184,10 @@ export function getCaseDocuments(caseId: string) {
   return requestUrl<CaseDocuments>(caseUrl(caseId) + "/documents");
 }
 
-export function saveDocumentRequests(caseId: string, requests: DocumentRequest[]) {
-  return requestUrl<DocumentRequest[]>(caseUrl(caseId) + "/document-requests", jsonInit("PUT", { requests }));
+// customRequests left out: the broker's own fields stay as they are. Given: a saved field that is not
+// listed is deleted.
+export function saveDocumentRequests(caseId: string, requests: DocumentRequest[], customRequests?: CustomRequestDraft[]) {
+  return requestUrl<DocumentRequest[]>(caseUrl(caseId) + "/document-requests", jsonInit("PUT", { requests, customRequests }));
 }
 
 // Three steps: register the file, send it straight to storage, then confirm it arrived.

@@ -8,7 +8,7 @@ import { formatLocalDate } from "@/lib/format";
 import type { CaseDocuments } from "@/lib/types";
 
 import { ConsentRecords } from "./consent-records";
-import { chosenRequests, useRequestDraft } from "./document-requests";
+import { askedDocuments, useRequestDraft } from "./document-requests";
 import { ART, DocArt, type DocKind } from "./landing-art";
 import { Monogram } from "./monogram";
 import { Arrow } from "./motion";
@@ -32,10 +32,9 @@ export function BorrowerPanel({ data, onPreview }: { data: CaseDocuments; onPrev
   const approved = data.decision === "APPROVED";
 
   // The borrower's page shows the saved list, so that is what the files are counted against.
-  const asked = chosenRequests(data, null);
-  const filed = new Set(data.documents.filter((document) => document.type !== "CONSENT").map((document) => document.type));
-  const received = asked.filter((request) => filed.has(request.type)).length;
-  const requiredMissing = asked.some((request) => request.required && !filed.has(request.type));
+  const asked = askedDocuments(data);
+  const received = asked.filter((document) => document.hasFile).length;
+  const requiredMissing = asked.some((document) => document.required && !document.hasFile);
 
   return (
     <>

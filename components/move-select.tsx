@@ -30,7 +30,8 @@ export function MoveSelect({
           Move to
         </option>
         {types
-          .filter((type) => type !== item.type)
+          // A file in one of the broker's own fields is typed OTHER, and can still go to plain "Other".
+          .filter((type) => type !== item.type || item.customRequestId)
           .map((type) => (
             <option key={type} value={type}>
               {DOCUMENT_TYPE_LABELS[type]}
