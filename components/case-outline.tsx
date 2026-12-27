@@ -406,8 +406,9 @@ function DocumentRow({
 }) {
   const content = (
     <>
-      <DocStateIcon state={doc.state} />
+      {doc.state ? <DocStateIcon state={doc.state} /> : <span aria-hidden="true" className="h-3 w-3 shrink-0" />}
       <span className="min-w-0 flex-1 truncate">{doc.label}</span>
+      {!doc.state && doc.optional && <span className="shrink-0 text-[11px] text-[var(--color-faint)]">Optional</span>}
     </>
   );
   if (!onNavigate) {

@@ -124,7 +124,7 @@ const SAVE_TEXT: Record<SaveState, { title: string; detail: string }> = {
   empty: { title: "Nothing ticked.", detail: "Tick at least one document." },
   unsaved: { title: "Unsaved changes.", detail: "Kept in this browser. The borrower sees them after you save." },
   saved: { title: "Saved.", detail: "The borrower sees this list." },
-  default: { title: "Not sent yet.", detail: "This is the default list. Save it as is, or change it first." },
+  default: { title: "Default list.", detail: "The borrower is asked for this until you save your own." },
 };
 
 // Which documents the borrower is asked for, and which of them are required.

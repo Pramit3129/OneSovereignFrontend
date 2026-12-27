@@ -106,9 +106,9 @@ function NumberInput({ field, value, onChange, label, id, describedBy, plain }: 
   // A text input has no min: a valuation of zero is refused here, as the number input did.
   useEffect(() => {
     if (!money || !input.current) return;
-    const tooLow = value !== "" && Number(value) < min;
+    const tooLow = !field.signed && value !== "" && Number(value) < min;
     input.current.setCustomValidity(tooLow ? "Enter an amount above zero." : "");
-  }, [money, value, min]);
+  }, [money, value, min, field.signed]);
 
   const affix = plain ? "prop-affix" : "pointer-events-none absolute top-1/2 -translate-y-1/2 text-sm text-[var(--color-faint)]";
 
@@ -124,7 +124,7 @@ function NumberInput({ field, value, onChange, label, id, describedBy, plain }: 
         id={id}
         type={money ? "text" : "number"}
         inputMode="decimal"
-        pattern={money ? "[0-9,]*(\\.[0-9]{0,2})?" : undefined}
+        pattern={money ? (field.signed ? "-?" : "") + "[0-9,]*(\\.[0-9]{0,2})?" : undefined}
         title={money ? "An amount, like 750000 or 750,000.50" : undefined}
         min={money ? undefined : min}
         max={field.kind === "percent" ? 100 : undefined}

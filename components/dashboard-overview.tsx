@@ -3,9 +3,9 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
-import { errorMessage, getBrokerMe, listCases, listIntakes } from "@/lib/api";
+import { errorMessage, getBrokerMe, listCases, listEmailChanges, listIntakes } from "@/lib/api";
 import { OUTCOME_SHORT_LABELS, formatCad, formatUtcDate, readableLabel } from "@/lib/format";
-import type { Case, Intake } from "@/lib/types";
+import type { Case, EmailChange, Intake } from "@/lib/types";
 import closingDoodle from "@/public/illustrations/doodles/closing.svg";
 import emptyDoodle from "@/public/illustrations/doodles/empty-cases.svg";
 import heroReader from "@/public/illustrations/doodles/hero-reader.svg";
@@ -22,6 +22,7 @@ const DAY = 24 * 60 * 60 * 1000;
 export function DashboardOverview() {
   const [cases, setCases] = useState<Case[] | null>(null);
   const [pending, setPending] = useState<Intake[] | null>(null);
+  const [emailChanges, setEmailChanges] = useState<EmailChange[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [username, setUsername] = useState("");
   const [now] = useState(() => new Date());
@@ -34,6 +35,9 @@ export function DashboardOverview() {
     listIntakes("PENDING")
       .then((rows) => alive && setPending(rows))
       .catch(() => alive && setPending([]));
+    listEmailChanges("PENDING")
+      .then((rows) => alive && setEmailChanges(rows))
+      .catch(() => alive && setEmailChanges([]));
     getBrokerMe()
       .then((me) => alive && setUsername(me.username))
       .catch(() => undefined);
@@ -43,6 +47,10 @@ export function DashboardOverview() {
   }, []);
 
   const recent = (cases ?? []).slice(0, 6);
+
+  // Everything waiting for a decision. Null until both lists have answered.
+  const emailChangeCount = emailChanges?.length ?? 0;
+  const waiting = pending === null || emailChanges === null ? null : pending.length + emailChangeCount;
 
   // Completions from today onward, soonest first. Dates are midnight UTC; compare by day.
   const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
@@ -76,11 +84,11 @@ export function DashboardOverview() {
         }
       />
 
-      <WelcomeStage pending={pending?.length ?? 0} />
+      <WelcomeStage pending={waiting ?? 0} />
 
       {loadError && <ErrorNote message={loadError} />}
 
-      <AtAGlance cases={cases} pending={pending} next={upcoming[0] ?? null} today={today} />
+      <AtAGlance cases={cases} waiting={waiting} next={upcoming[0] ?? null} today={today} />
 
       <div className="mt-6 grid gap-x-14 gap-y-12 lg:grid-cols-[minmax(0,1fr)_22rem]">
         <section aria-labelledby="recent-title" className="min-w-0">
@@ -109,9 +117,9 @@ export function DashboardOverview() {
         {/* One warm sheet for what is time-bound: decisions and closing dates. */}
         <aside className="aside-sheet flex flex-col gap-7 self-start rounded-[24px] bg-[var(--color-warm)] p-5 sm:p-6">
           <section aria-labelledby="waiting-title">
-            <SectionHead small id="waiting-title" title="Waiting for you" count={pending?.length} href="/requests" linkLabel="Inbox" />
-            {pending === null && <TableSkeleton rows={2} />}
-            {pending !== null && pending.length === 0 && (
+            <SectionHead small id="waiting-title" title="Waiting for you" count={waiting ?? undefined} href="/requests" linkLabel="Inbox" />
+            {waiting === null && <TableSkeleton rows={2} />}
+            {waiting === 0 && (
               <div className="flex items-center gap-4">
                 <div className="doodle-hover w-[88px] shrink-0">
                   <Doodle src={closingDoodle} />
@@ -122,7 +130,12 @@ export function DashboardOverview() {
                 </div>
               </div>
             )}
-            {pending !== null && pending.length > 0 && (
+            {waiting !== null && emailChangeCount > 0 && (
+              <Link href="/requests" className="section-link mb-2 block text-[13px] leading-5 font-medium">
+                {emailChangeCount} email change{emailChangeCount === 1 ? "" : "s"} to review <span aria-hidden="true">→</span>
+              </Link>
+            )}
+            {waiting !== null && pending !== null && pending.length > 0 && (
               <GlideList className="-mx-3">
                 <ul className="stagger">
                   {pending.slice(0, 4).map((row, index) => (
@@ -228,12 +241,12 @@ const STATUS_ORDER: { status: Status; label: string; color: string }[] = [
 
 function AtAGlance({
   cases,
-  pending,
+  waiting,
   next,
   today,
 }: {
   cases: Case[] | null;
-  pending: Intake[] | null;
+  waiting: number | null;
   next: Case | null;
   today: number;
 }) {
@@ -277,8 +290,8 @@ function AtAGlance({
         <Figure
           href="/requests"
           label="Waiting for you"
-          value={pending === null ? null : pending.length}
-          note={pending !== null ? <PendingNote pending={pending} /> : ""}
+          value={waiting}
+          note={waiting !== null ? <PendingNote waiting={waiting} /> : ""}
         />
         <Figure href="/cases?source=chatbot" label="From the chatbot" value={cases === null ? null : chatbot} note="Started by borrowers" />
         <Figure
@@ -395,8 +408,8 @@ function Figure({
   );
 }
 
-function PendingNote({ pending }: { pending: Intake[] }) {
-  if (pending.length === 0) {
+function PendingNote({ waiting }: { waiting: number }) {
+  if (waiting === 0) {
     return (
       <span className="inline-flex items-center gap-1.5 text-[var(--color-muted)]">
         <span className="flex h-3.5 w-3.5 items-center justify-center rounded-full text-white" style={{ background: ART.green }}>

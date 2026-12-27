@@ -166,6 +166,9 @@ function buildSections(intake: Intake): Section[] {
   const refinance = intake.transactionType === "refinance";
   const phone = text(intake.phone);
   const email = text(intake.email);
+  // Only worth showing when it is not the address they sign in with.
+  const { notificationEmail, email: loginEmail } = intake.borrower;
+  const updatesEmail = notificationEmail !== loginEmail ? text(notificationEmail) : BLANK;
 
   const sections: Section[] = [
     {
@@ -218,6 +221,7 @@ function buildSections(intake: Intake): Section[] {
         { label: "Full name", value: text(intake.fullName) },
         { label: "Phone", value: phone, href: "tel:" + phone, copy: true },
         { label: "Email", value: email, href: "mailto:" + email, copy: true, wide: true },
+        { label: "Notification email", value: updatesEmail, href: "mailto:" + updatesEmail, copy: true, wide: true },
         { label: "Heard about us", value: readableLabel(intake.referralSource) },
       ],
     },
@@ -277,7 +281,13 @@ export function RequestDetail() {
       const result = await approveIntake(intakeId);
       setIntake(result.intake);
       setApplied(result.applied);
-      toast.showSuccess("Approved. Case created with " + result.applied.length + " values from the request.");
+      if (result.emailError) {
+        // Some reasons come from the email service without a full stop.
+        const reason = result.emailError.endsWith(".") ? result.emailError : result.emailError + ".";
+        toast.showError("Case created, but the borrower got no email. " + reason + " Use the Email button.");
+      } else {
+        toast.showSuccess("Approved. Case created and the consent link emailed to " + result.intake.consentEmailedTo + ".");
+      }
     } catch (error) {
       toast.showError(errorMessage(error));
     }
@@ -320,7 +330,7 @@ export function RequestDetail() {
   const consentEmail = consentEmailOf(intake);
   const breakdown = breakdownOf(intake);
   const sections = buildSections(intake);
-  const email = borrower.email || intake.email;
+  const email = borrower.notificationEmail || intake.email;
   const phone = borrower.phone || intake.phone;
   const words = [text(intake.situation), text(intake.bankFeedback)].filter((line) => line !== BLANK);
   const notes = text(intake.notes);
@@ -362,12 +372,12 @@ export function RequestDetail() {
           </div>
           {(email || phone) && (
             <div className="flex shrink-0 gap-2">
-              {/* Sent to the account address, which is the one they sign in with. */}
-              {borrower.email && (
+              {/* Sent to their notification email, which may not be the one they sign in with. */}
+              {borrower.notificationEmail && (
                 <EmailBorrowerButton
                   intakeId={intake.intakeId}
                   firstName={firstName}
-                  email={borrower.email}
+                  email={borrower.notificationEmail}
                   decision={intake.decision}
                   hasCase={intake.case !== null}
                   sent={consentEmail}
@@ -746,7 +756,7 @@ function DecisionPanel({
             <h2 id="decision" className="mt-1.5 text-[19px] font-medium tracking-[-0.015em]">
               Approve and make the case?
             </h2>
-            <p className="mt-1.5 text-[13px] leading-5 text-[var(--color-ink-2)]">A new case is made with these answers filled in.</p>
+            <p className="mt-1.5 text-[13px] leading-5 text-[var(--color-ink-2)]">A new case is made with these answers filled in, and the borrower is emailed the consent link.</p>
             <div className="mt-5 flex flex-col gap-2">
               <button type="button" disabled={saving} onClick={onApprove} className="btn btn-primary w-full justify-center">
                 {saving ? "Approving…" : "Yes, approve"}
@@ -854,7 +864,7 @@ function DecidedPanel({
               </p>
             ) : (
               <p className="mt-2 text-[13px] leading-5 text-[var(--color-muted)]">
-                The borrower signs the consent first, then uploads documents. Email them this link with the Email button, or copy it.
+                The borrower signs the consent first, then uploads documents. They have not been emailed this link yet: use the Email button, or copy it.
               </p>
             )}
           </div>

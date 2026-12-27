@@ -29,8 +29,9 @@ export type SectionLink = {
   children?: SubLink[];
 };
 
-// A document under "Documents" in the sidebar. Its id is the block it opens ("doc-credit").
-export type SubLink = { id: string; label: string; state: DocState; optional?: boolean };
+// A row under "Documents" in the sidebar. Its id is the block it opens ("doc-credit"). A row without a
+// state is not a document to read (the property photos).
+export type SubLink = { id: string; label: string; state?: DocState; optional?: boolean };
 
 export const SECTION_LABELS: Record<CaseSectionId | "summary", string> = {
   overview: "Overview",

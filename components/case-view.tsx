@@ -35,6 +35,7 @@ import readerDoodle from "@/public/illustrations/doodles/hero-reader.svg";
 import { BorrowerPanel } from "./borrower-panel";
 import { BrokerTurnDialog, type TurnStep } from "./broker-turn";
 import { CaseSidebar } from "./case-outline";
+import { CasePhotos } from "./case-photos";
 import { CaseStatus, DocumentsOverview, type KeyFigure, KeyFigures, type OverviewRow } from "./case-overview";
 import {
   type CaseSectionId,
@@ -708,6 +709,8 @@ export function CaseView() {
   // optional, whatever the borrower is asked for. Its count is over that whole list, so it reads
   // "0/7" beside seven documents; the case's own readiness still counts the required ones only.
   const documentLinks: SubLink[] = outline.map((item) => ({ id: item.id, label: item.label, state: item.state, optional: item.optional }));
+  // The broker's photos sit under the documents but are not one: no state, and in no count.
+  documentLinks.push({ id: "doc-photos", label: "Property photos", optional: true });
   const listedDone = outline.filter((item) => item.state === "done").length;
   const links: SectionLink[] = [
     { id: "overview", label: SECTION_LABELS.overview },
@@ -803,6 +806,7 @@ export function CaseView() {
           onApplicationSaved={handleApplicationSaved}
           idPrefix={idPrefix}
           onAppraisal={onAppraisal}
+          documentsRunning={documents.running}
         />
       </div>
     );
@@ -1088,6 +1092,17 @@ export function CaseView() {
             <span className="hidden sm:inline">View summary</span>
             <span className="sm:hidden">Summary</span>
           </Link>
+          {/* The wrapper hides it on phones: .btn sets its own display. */}
+          <span className="hidden sm:contents">
+            <Link
+              href={summaryHref + "?edit=1"}
+              aria-disabled={!hasApplicants}
+              tabIndex={hasApplicants ? undefined : -1}
+              className={"btn btn-secondary btn-sm " + (hasApplicants ? "" : "pointer-events-none opacity-35")}
+            >
+              Edit summary
+            </Link>
+          </span>
         </CaseTopBar>
       }
     >
@@ -1250,14 +1265,24 @@ export function CaseView() {
                 : "Upload the applications to build the summary."}
             </p>
           </div>
-          <Link
-            href={summaryHref}
-            aria-disabled={!hasApplicants}
-            tabIndex={hasApplicants ? undefined : -1}
-            className={"btn btn-primary group shrink-0 self-start sm:self-center " + (hasApplicants ? "" : "pointer-events-none opacity-35")}
-          >
-            View summary <Arrow />
-          </Link>
+          <div className="flex shrink-0 flex-wrap items-center gap-2 self-start sm:self-center">
+            <Link
+              href={summaryHref + "?edit=1"}
+              aria-disabled={!hasApplicants}
+              tabIndex={hasApplicants ? undefined : -1}
+              className={"btn btn-secondary " + (hasApplicants ? "" : "pointer-events-none opacity-35")}
+            >
+              Edit summary
+            </Link>
+            <Link
+              href={summaryHref}
+              aria-disabled={!hasApplicants}
+              tabIndex={hasApplicants ? undefined : -1}
+              className={"btn btn-primary group " + (hasApplicants ? "" : "pointer-events-none opacity-35")}
+            >
+              View summary <Arrow />
+            </Link>
+          </div>
         </section>
       </div>
 
@@ -1338,6 +1363,8 @@ export function CaseView() {
               {creditBlock("doc-credit", nextId === "doc-credit", bulk)}
               {appraisalBlock("doc-appraisal", nextId === "doc-appraisal", bulk)}
             </DocGroup>
+
+            <CasePhotos caseId={caseRow.caseId} running={documents.running} />
           </div>
         ) : (
           <>
@@ -1356,6 +1383,10 @@ export function CaseView() {
               {appraisalBlock("doc-appraisal", nextId === "doc-appraisal", bulk)}
               {cpsBlock}
               {loanBlocks}
+            </div>
+
+            <div className="mt-10">
+              <CasePhotos caseId={caseRow.caseId} running={documents.running} />
             </div>
           </>
         )}

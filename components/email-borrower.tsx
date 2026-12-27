@@ -204,7 +204,7 @@ export function EmailBorrowerButton({
               <p className="mt-1.5 text-[13px] leading-5 text-[var(--color-muted)]">
                 {decision === "REJECTED"
                   ? "This request was rejected, so it has no case to link to."
-                  : "Approve the request first. Approving makes the case, and the email links to it."}
+                  : "Approve the request first. Approving makes the case and emails them its link."}
               </p>
               <div className="mt-4 flex gap-2">
                 <button type="button" autoFocus onClick={copyAddress} className="btn btn-secondary btn-sm flex-1 justify-center">

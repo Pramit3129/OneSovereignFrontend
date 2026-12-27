@@ -2,8 +2,8 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
 
 import { CaseSidebar } from "@/components/case-outline";
 import { ApiError, errorMessage, getExecutiveSummary } from "@/lib/api";
@@ -15,15 +15,21 @@ import { BorrowerTable } from "./summary/borrower-table";
 import { ConstructionDetails } from "./summary/construction-details";
 import { ConstructionRefinanceDetails } from "./summary/construction-refinance-details";
 import { Cover } from "./summary/cover";
+import { EditProvider, focusUnsaved, UNSAVED_MESSAGE } from "./summary/editable";
 import { General } from "./summary/general";
 import { Mark } from "./summary/parts";
+import { PropertyPhotos } from "./summary/photos";
 import { PropertyDetails } from "./summary/property-details";
 import { PurchaseDetails } from "./summary/purchase-details";
+import { isConstructionTemplate } from "./summary/records";
 import { RefinanceDetails } from "./summary/refinance-details";
+import { type Pictures, usePictures } from "./summary/use-pictures";
+import { useToast } from "./toast-provider";
 
 // The page follows the broker's Word templates for an executive summary, one per loan type: a cover
 // page, General information, the loan type's own details, Property details and Borrower information.
-// Every figure comes from the backend. A value the case does not hold yet reads "Not set".
+// Every figure comes from the backend. A value the case does not hold yet reads "Not set" in edit mode
+// and is left out of the view paper, which is the one that prints.
 
 // What differs between the four templates.
 const DETAILS: Record<LoanType, (props: { summary: ExecutiveSummary }) => React.ReactNode> = {
@@ -43,6 +49,12 @@ const PROPERTY_ATTACHMENTS: Record<LoanType, string> = {
 export function CaseSummary() {
   const params = useParams<{ caseId: string }>();
   const caseId = params.caseId;
+  const router = useRouter();
+  // Edit mode lives in the address, so "Edit summary" on the case page can open the page in it.
+  const editing = useSearchParams().get("edit") === "1";
+  const toast = useToast();
+  const paper = useRef<HTMLDivElement>(null);
+  const pictures = usePictures(caseId);
 
   const [summary, setSummary] = useState<ExecutiveSummary | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -76,6 +88,27 @@ export function CaseSummary() {
     };
   }, [summary]);
 
+  async function reload() {
+    setSummary(await getExecutiveSummary(caseId));
+  }
+
+  function setEditing(on: boolean) {
+    if (!on && focusUnsaved(paper.current)) {
+      toast.showError(UNSAVED_MESSAGE);
+      return;
+    }
+    router.replace("/cases/" + caseId + "/summary" + (on ? "?edit=1" : ""), { scroll: false });
+  }
+
+  // The PDF waits for the pictures: each is loaded, or has failed, or 10 seconds passed.
+  async function download() {
+    const images = Array.from(paper.current?.querySelectorAll("img") ?? []);
+    const loaded = Promise.all(images.map((image) => image.decode().catch(() => undefined)));
+    const timeout = new Promise((resolve) => setTimeout(resolve, 10_000));
+    await Promise.race([loaded, timeout]);
+    window.print();
+  }
+
   if (loadError) {
     return (
       <Desk caseId={caseId}>
@@ -98,20 +131,6 @@ export function CaseSummary() {
   }
 
   const caseRow = summary.case;
-  const Details = DETAILS[summary.template];
-  const taxYears = Array.from(
-    new Set(summary.applicants.flatMap((applicant) => (applicant.taxYear === null ? [] : [applicant.taxYear]))),
-  ).sort();
-
-  const dealChips: string[] = [];
-  if (caseRow.dealType) dealChips.push(DEAL_TYPE_LABELS[caseRow.dealType]);
-  if (caseRow.purchaseType === "ASSIGNMENT") dealChips.push(PURCHASE_TYPE_LABELS.ASSIGNMENT);
-
-  const generatedOn = new Date().toLocaleDateString("en-CA", {
-    year: "numeric",
-    month: "long",
-    day: "numeric",
-  });
 
   // Two layers. The paper in the middle is the document: it is exactly what prints, so it holds
   // only the figures and the OneSovereign mark. Everything around it (sidebar, toolbar, cover photo,
@@ -129,8 +148,24 @@ export function CaseSummary() {
           <span className="truncate font-medium">{caseRow.caseName}</span>
           <span className="hidden text-[var(--color-faint)] sm:inline">/ Executive summary</span>
         </Link>
-        <span className="ml-auto hidden text-xs text-[var(--color-muted)] sm:inline">A4 PDF · what you see below</span>
-        <button type="button" onClick={() => window.print()} className="btn btn-primary btn-sm group ml-auto shrink-0 sm:ml-0">
+        <span className="ml-auto hidden text-xs text-[var(--color-muted)] sm:inline">
+          {editing ? "Click an outlined value to change it" : "A4 PDF · what you see below"}
+        </span>
+        <button
+          type="button"
+          onClick={() => setEditing(!editing)}
+          aria-label={editing ? undefined : "Edit summary"}
+          className="btn btn-secondary btn-sm ml-auto shrink-0 sm:ml-0"
+        >
+          {editing ? (
+            "Done"
+          ) : (
+            <svg viewBox="0 0 16 16" width="13" height="13" fill="none" aria-hidden="true">
+              <path d="M10.5 2.5 13.5 5.5 5.5 13.5H2.5v-3z M9 4l3 3" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          )}
+        </button>
+        <button type="button" onClick={download} disabled={pictures.loading} className="btn btn-primary btn-sm group shrink-0">
           <svg viewBox="0 0 16 16" width="13" height="13" fill="none" aria-hidden="true" className="transition-transform duration-200 group-hover:translate-y-px">
             <path d="M8 2.5v8M4.5 7 8 10.5 11.5 7M3 13.5h10" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
@@ -138,54 +173,95 @@ export function CaseSummary() {
         </button>
       </div>
 
-      <article className="paper rise-in mx-auto flex max-w-[52rem] flex-col px-6 pt-8 pb-10 sm:px-14 sm:pt-12 sm:pb-12">
-        {/* In the PDF the general information follows straight on from the cover, so the first page is
-            not left half empty. */}
-        <Cover summary={summary} generatedOn={generatedOn} chips={dealChips} />
-        <General summary={summary} />
-        <Details summary={summary} />
-        <PropertyDetails properties={summary.properties} />
-        <BorrowerTable applicants={summary.applicants} />
+      {/* In edit mode the screen shows every field, so a second paper, the view one, is what prints. */}
+      <div ref={paper}>
+        <EditProvider editing={editing} reload={reload}>
+          <div className={editing ? "print:hidden" : undefined}>
+            <Paper caseId={caseId} summary={summary} pictures={pictures} />
+          </div>
+        </EditProvider>
+        {editing && (
+          <div className="hidden print:block">
+            <Paper caseId={caseId} summary={summary} pictures={pictures} />
+          </div>
+        )}
+      </div>
 
-        {/* Kept together, so the footer never lands alone on a last page. */}
-        <div className="break-inside-avoid">
-          <section className="mt-10 break-inside-avoid text-sm print:mt-6 print:text-xs">
-            <p className="font-medium">
-              Attachments:
-            </p>
-            <ul className="mt-2 flex flex-col gap-1 text-[var(--color-ink-2)]">
-              <li>Client Specific Details – Applications, ID, PNW and Notice of Assessments</li>
-              <li>Company Details – Incorporation Documents and Org Chart</li>
-              <li>Property Details – {PROPERTY_ATTACHMENTS[summary.template]}</li>
-            </ul>
-          </section>
-
-          <footer className="mt-12 flex flex-wrap items-end justify-between gap-x-6 gap-y-3 border-t border-[var(--color-line)] pt-5 text-xs leading-5 text-[var(--color-muted)] print:mt-8 print:pt-3">
-            <div className="max-w-md">
-              <p className="print:hidden">
-                <span className="font-medium text-[var(--color-ink-2)]">CONFIDENTIAL INFORMATION.</span> This transmission and any
-                associated attachments are only for the use of the intended individuals.
-              </p>
-              <p className="mt-1 print:mt-0">
-                Figures from the uploaded documents and the broker&apos;s entries. Annual income is line 15000 total income from the
-                {taxYears.length === 1 ? " " + formatTaxYear(taxYears[0]) : " T1 / NOA"}.
-              </p>
-            </div>
-            <span className="flex items-center gap-1.5 text-[var(--color-ink-2)]">
-              Prepared with <Mark small />
-            </span>
-          </footer>
-        </div>
-      </article>
-
-      <p className="mt-5 flex items-center justify-center gap-2 text-xs text-[var(--color-muted)] print:hidden">
-        <svg viewBox="0 0 16 16" width="13" height="13" fill="none" aria-hidden="true">
-          <path d="M4 1.75h5.5L12.5 4.75v9.5h-8.5z" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" />
-          <path d="M9.25 1.75v3.25h3.25" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" />
-        </svg>
-        The sheet above is exactly what the PDF contains.
-      </p>
+      {!editing && (
+        <p className="mt-5 flex items-center justify-center gap-2 text-xs text-[var(--color-muted)] print:hidden">
+          <svg viewBox="0 0 16 16" width="13" height="13" fill="none" aria-hidden="true">
+            <path d="M4 1.75h5.5L12.5 4.75v9.5h-8.5z" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" />
+            <path d="M9.25 1.75v3.25h3.25" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" />
+          </svg>
+          The sheet above is exactly what the PDF contains.
+        </p>
+      )}
     </Desk>
+  );
+}
+
+// The document itself. It reads edit mode from the EditProvider around it; without one it is the view.
+function Paper({ caseId, summary, pictures }: { caseId: string; summary: ExecutiveSummary; pictures: Pictures }) {
+  const caseRow = summary.case;
+  const Details = DETAILS[summary.template];
+
+  // The income wording only counts the applicants who have an income.
+  const withIncome = summary.applicants.filter((applicant) => applicant.annualIncome !== null);
+  const hasIncome = withIncome.length > 0;
+  const taxYears = Array.from(new Set(withIncome.flatMap((applicant) => (applicant.taxYear === null ? [] : [applicant.taxYear])))).sort();
+  const incomeSource = taxYears.length === 1 ? formatTaxYear(taxYears[0]) : "T1 / NOA";
+
+  const dealChips: string[] = [];
+  if (caseRow.dealType) dealChips.push(DEAL_TYPE_LABELS[caseRow.dealType]);
+  if (caseRow.purchaseType === "ASSIGNMENT") dealChips.push(PURCHASE_TYPE_LABELS.ASSIGNMENT);
+
+  const generatedOn = new Date().toLocaleDateString("en-CA", {
+    year: "numeric",
+    month: "long",
+    day: "numeric",
+  });
+
+  return (
+    <article className="paper rise-in mx-auto flex max-w-[52rem] flex-col px-6 pt-8 pb-10 sm:px-14 sm:pt-12 sm:pb-12">
+      {/* In the PDF the general information follows straight on from the cover, so the first page is
+          not left half empty. */}
+      <Cover summary={summary} generatedOn={generatedOn} chips={dealChips} />
+      <General summary={summary} />
+      <Details summary={summary} />
+      <PropertyDetails properties={summary.properties} construction={isConstructionTemplate(summary.template)} />
+      <PropertyPhotos caseId={caseId} state={pictures} />
+      <BorrowerTable applicants={summary.applicants} assignment={caseRow.purchaseType === "ASSIGNMENT"} />
+
+      {/* Kept together, so the footer never lands alone on a last page. */}
+      <div className="break-inside-avoid">
+        <section className="mt-10 break-inside-avoid text-sm print:mt-6 print:text-xs">
+          <p className="font-medium">
+            Attachments:
+          </p>
+          <ul className="mt-2 flex flex-col gap-1 text-[var(--color-ink-2)]">
+            <li>Client Specific Details – {hasIncome ? "Applications, ID, PNW and Notice of Assessments" : "Applications, ID and PNW"}</li>
+            {caseRow.companyName && <li>Company Details – Incorporation Documents and Org Chart</li>}
+            {summary.properties.length > 0 && <li>Property Details – {PROPERTY_ATTACHMENTS[summary.template]}</li>}
+          </ul>
+        </section>
+
+        <footer className="mt-12 flex flex-wrap items-end justify-between gap-x-6 gap-y-3 border-t border-[var(--color-line)] pt-5 text-xs leading-5 text-[var(--color-muted)] print:mt-8 print:pt-3">
+          <div className="max-w-md">
+            <p className="print:hidden">
+              <span className="font-medium text-[var(--color-ink-2)]">CONFIDENTIAL INFORMATION.</span> This transmission and any
+              associated attachments are only for the use of the intended individuals.
+            </p>
+            <p className="mt-1 print:mt-0">
+              Figures from the uploaded documents and the broker&apos;s entries.
+              {hasIncome && " Annual income is line 15000 total income from the " + incomeSource + "."}
+            </p>
+          </div>
+          <span className="flex items-center gap-1.5 text-[var(--color-ink-2)]">
+            Prepared with <Mark small />
+          </span>
+        </footer>
+      </div>
+    </article>
   );
 }
 

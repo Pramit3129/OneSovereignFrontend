@@ -4,16 +4,18 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 
-import { errorMessage, listIntakes } from "@/lib/api";
+import { errorMessage, listEmailChanges, listIntakes } from "@/lib/api";
 import { DECISION_LABELS, OUTCOME_SHORT_LABELS, formatCad, formatUtcDate, readableLabel } from "@/lib/format";
-import type { Intake, IntakeDecision } from "@/lib/types";
+import type { EmailChange, Intake, IntakeDecision } from "@/lib/types";
 import closingDoodle from "@/public/illustrations/doodles/closing.svg";
 
 import { ACCENTS, ColumnIcon, TableSkeleton } from "./case-list";
 import { ErrorNote, GlideList, PageHeader, Segmented } from "./dashboard-ui";
 import { consentEmailOf, formatSentWhen, timesSent } from "./email-borrower";
+import { emailChangeNameOf, EmailChangeList } from "./email-change-list";
 import { Doodle } from "./landing-art";
 import { Arrow } from "./motion";
+import { refreshPendingCount } from "./site-header";
 
 type Tab = IntakeDecision | "ALL";
 
@@ -45,6 +47,11 @@ export function RequestList() {
   // Every request, only to count each tab.
   const [all, setAll] = useState<Intake[] | null>(null);
   const [query, setQuery] = useState("");
+  // Every email change, filtered by tab here. Loaded on its own so a failure does not hide the requests.
+  const [emailChanges, setEmailChanges] = useState<EmailChange[] | null>(null);
+  const [emailChangeError, setEmailChangeError] = useState<string | null>(null);
+  // Goes up after a decision, so every list is read again.
+  const [version, setVersion] = useState(0);
 
   useEffect(() => {
     let alive = true;
@@ -54,7 +61,21 @@ export function RequestList() {
     return () => {
       alive = false;
     };
-  }, []);
+  }, [version]);
+
+  useEffect(() => {
+    let alive = true;
+    listEmailChanges()
+      .then((list) => {
+        if (!alive) return;
+        setEmailChanges(list);
+        setEmailChangeError(null);
+      })
+      .catch((error) => alive && setEmailChangeError(errorMessage(error)));
+    return () => {
+      alive = false;
+    };
+  }, [version]);
 
   useEffect(() => {
     let cancelled = false;
@@ -70,7 +91,7 @@ export function RequestList() {
     return () => {
       cancelled = true;
     };
-  }, [tab]);
+  }, [tab, version]);
 
   function chooseTab(next: Tab) {
     if (next === tab) return;
@@ -79,9 +100,23 @@ export function RequestList() {
     router.replace(next === "PENDING" ? "/requests" : "/requests?status=" + next, { scroll: false });
   }
 
+  function handleDecided(updated: EmailChange | null) {
+    // Swap the row in at once, so its buttons are gone before the lists are read again.
+    if (updated) {
+      setEmailChanges((current) => current && current.map((change) => (change.emailChangeId === updated.emailChangeId ? updated : change)));
+    }
+    setVersion((current) => current + 1);
+    refreshPendingCount();
+  }
+
+  const changes = emailChanges ?? [];
+  const tabChanges = changes.filter((change) => tab === "ALL" || change.decision === tab);
+
   const counts = (value: Tab) => {
     if (all === null) return null;
-    return value === "ALL" ? all.length : all.filter((row) => row.decision === value).length;
+    if (value === "ALL") return all.length + changes.length;
+    const requests = all.filter((row) => row.decision === value).length;
+    return requests + changes.filter((change) => change.decision === value).length;
   };
 
   const needle = query.trim().toLowerCase();
@@ -90,9 +125,17 @@ export function RequestList() {
       needle === "" ||
       [borrowerNameOf(row), row.caseName, row.propertyCity ?? "", row.propertyProvince ?? ""].some((text) => text.toLowerCase().includes(needle)),
   );
+  const shownChanges = tabChanges.filter(
+    (change) =>
+      needle === "" || [emailChangeNameOf(change), change.oldEmail, change.newEmail].some((text) => text.toLowerCase().includes(needle)),
+  );
+  const shownCount = shown.length + shownChanges.length;
+  const tabCount = (intakes?.length ?? 0) + tabChanges.length;
+  // Until both lists have answered, "nothing here" would be a guess.
+  const loaded = intakes !== null && (emailChanges !== null || emailChangeError !== null);
   // When the inbox is empty, the last few decisions keep the page useful: what you just handled.
   const recent =
-    tab === "PENDING" && intakes !== null && intakes.length === 0 && all !== null
+    tab === "PENDING" && loaded && tabCount === 0 && all !== null
       ? all
           .filter((row) => row.decision !== "PENDING")
           .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))
@@ -140,13 +183,23 @@ export function RequestList() {
           </div>
         )}
 
+        {emailChangeError && (
+          <div className="mt-6">
+            <ErrorNote message={"Could not load email change requests. " + emailChangeError} />
+          </div>
+        )}
+
         {!loadError && intakes === null && <TableSkeleton rows={3} />}
 
-        {!loadError && intakes !== null && shown.length === 0 && (
-          needle !== "" && intakes.length > 0 ? (
+        {(loadError !== null || intakes !== null) && shownChanges.length > 0 && (
+          <EmailChangeList changes={shownChanges} onDecided={handleDecided} />
+        )}
+
+        {!loadError && loaded && shownCount === 0 && (
+          needle !== "" && tabCount > 0 ? (
             <QuietNote
               title={"Nothing matches “" + query.trim() + "”"}
-              description="Try a borrower's name, a case name or a city."
+              description="Try a borrower's name, a case name, a city or an email address."
               action={
                 <button type="button" onClick={() => setQuery("")} className="quiet-link">
                   Clear search
@@ -156,9 +209,10 @@ export function RequestList() {
           ) : tab === "PENDING" ? (
             <QuietNote
               art
-              title="You're all caught up"
+              // Without the email changes we cannot say nothing is waiting.
+              title={emailChangeError ? "No chatbot requests waiting" : "You're all caught up"}
               description={
-                all !== null && all.length === 0
+                all !== null && all.length === 0 && changes.length === 0
                   ? "When a borrower finishes the chatbot, their request lands here for you to review."
                   : "Nothing is waiting for a decision. New chatbot requests land here."
               }
@@ -171,15 +225,15 @@ export function RequestList() {
           )
         )}
 
-        {!loadError && shown.length > 0 && (
+        {!loadError && intakes !== null && shownCount > 0 && (
           <>
-            <RequestTable rows={shown} />
+            {shown.length > 0 && <RequestTable rows={shown} />}
             <div className="db-foot flex items-center justify-between gap-4 pb-1">
               <p className="hidden py-1.5 text-[12px] text-[var(--color-faint)] sm:block">New requests arrive from the borrower chatbot.</p>
               <p className="ml-auto shrink-0 py-1.5 text-[12px] whitespace-nowrap text-[var(--color-faint)]">
                 {needle ? "Showing " : ""}
-                <span className="tabular-nums text-[var(--color-muted)]">{shown.length}</span>
-                {needle ? " of " + (intakes?.length ?? 0) : ""} request{(needle ? intakes?.length ?? 0 : shown.length) === 1 ? "" : "s"}
+                <span className="tabular-nums text-[var(--color-muted)]">{shownCount}</span>
+                {needle ? " of " + tabCount : ""} request{(needle ? tabCount : shownCount) === 1 ? "" : "s"}
               </p>
             </div>
           </>

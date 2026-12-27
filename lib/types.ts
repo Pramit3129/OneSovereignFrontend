@@ -69,6 +69,9 @@ export type Case = {
   builderProjects: BuilderProject[];
 };
 
+// brokerNotes: what to check before the written texts are sent.
+export type DealStoryResult = { case: Case; brokerNotes: string[] };
+
 export type Application = {
   applicationId: string;
   name: string;
@@ -192,8 +195,11 @@ export type NewCase = {
 };
 
 export type ApplicationUpdate = {
-  annualIncome?: number;
-  taxYear?: number;
+  name?: string;
+  creditScore?: number | null;
+  annualIncome?: number | null;
+  taxYear?: number | null;
+  assignmentRole?: AssignmentRole | null;
   totalAssets?: number | null;
   totalLiabilities?: number | null;
 };
@@ -225,7 +231,10 @@ export type IntakeBorrower = {
   username: string;
   firstName: string;
   lastName: string;
+  // The address they sign in with.
   email: string | null;
+  // The address emails really go to: the login email until an email change is accepted.
+  notificationEmail: string;
   phone: string | null;
   createdAt: string;
 };
@@ -279,7 +288,8 @@ export type Intake = {
   case: { caseId: string; caseName: string; status: CaseStatus } | null;
 };
 
-export type ApproveResult = { intake: Intake; applied: string[] };
+// emailError: why the consent link could not be emailed on approval. Null: it was sent.
+export type ApproveResult = { intake: Intake; applied: string[]; emailError: string | null };
 
 // The borrower was emailed the consent link of their case.
 export type ConsentEmailResult = { sentTo: string; sentAt: string; sentCount: number; link: string; emailId: string };
@@ -333,7 +343,7 @@ export type PipelineMode = "pending" | "all" | "one";
 export type CaseDocuments = {
   caseId: string;
   // Null: the broker made this case.
-  borrower: { firstName: string; lastName: string; email: string | null } | null;
+  borrower: { firstName: string; lastName: string; email: string | null; notificationEmail: string } | null;
   decision: IntakeDecision | null;
   consent: CaseDocument | null;
   requests: DocumentRequest[];
@@ -381,14 +391,42 @@ export type ConsentRecord = {
 
 export type ConsentRecords = { caseId: string; records: ConsentRecord[] };
 
+// The borrower asked the chatbot to send their emails somewhere else. Nothing changes until the broker accepts.
+export type EmailChange = {
+  emailChangeId: string;
+  borrowerId: string;
+  oldEmail: string;
+  newEmail: string;
+  decision: IntakeDecision;
+  decidedAt: string | null;
+  createdAt: string;
+  borrower: IntakeBorrower;
+};
+
+// One per approved open case that was sent the consent link after accepting. error null: it was sent.
+export type EmailResult = { intakeId: string; caseName: string; sentTo: string; error: string | null };
+
+export type AcceptEmailChangeResult = { emailChange: EmailChange; emails: EmailResult[] };
+
 export type Notification = {
   notificationId: string;
-  caseId: string;
-  caseName: string;
-  kind: "CONSENT_UPLOADED" | "DOCUMENT_UPLOADED" | "REQUIRED_DOCUMENTS_READY" | "PIPELINE_FINISHED";
+  // Null when it is not about a case (an email change request).
+  caseId: string | null;
+  caseName: string | null;
+  kind: "CONSENT_UPLOADED" | "DOCUMENT_UPLOADED" | "REQUIRED_DOCUMENTS_READY" | "PIPELINE_FINISHED" | "EMAIL_CHANGE_REQUESTED";
   message: string;
   readAt: string | null;
   createdAt: string;
 };
 
 export type Notifications = { unread: number; items: Notification[] };
+
+// A picture of the summary. position null: kept, but not shown on the summary. url is a signed link
+// that lasts 10 minutes.
+export type SummaryPicture = {
+  pictureId: string;
+  source: "APPRAISAL" | "BROKER";
+  caption: string | null;
+  position: number | null;
+  url: string;
+};

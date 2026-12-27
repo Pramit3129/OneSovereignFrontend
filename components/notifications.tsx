@@ -44,6 +44,14 @@ export function NotificationsProvider({ children }: { children: React.ReactNode 
   return <NotificationsContext value={{ data, markRead }}>{children}</NotificationsContext>;
 }
 
+function notificationHref(item: Notification): string {
+  // No case: it is something to decide in the Requests inbox.
+  if (item.caseId === null) return "/requests";
+  // "All required documents are in" opens the broker's part of the case.
+  if (item.kind === "REQUIRED_DOCUMENTS_READY") return "/cases/" + item.caseId + "#finish";
+  return "/cases/" + item.caseId;
+}
+
 // The bell and its panel. `align` says which edge of the bell the panel lines up with.
 export function NotificationBell({ align }: { align: "left" | "right" }) {
   const api = useContext(NotificationsContext);
@@ -116,8 +124,7 @@ export function NotificationBell({ align }: { align: "left" | "right" }) {
             {items?.map((item) => (
               <li key={item.notificationId}>
                 <Link
-                  // "All required documents are in" opens the broker's part of the case.
-                  href={"/cases/" + item.caseId + (item.kind === "REQUIRED_DOCUMENTS_READY" ? "#finish" : "")}
+                  href={notificationHref(item)}
                   onClick={() => setOpen(false)}
                   className="flex gap-2.5 rounded-[8px] px-3 py-2.5 transition-colors duration-150 hover:bg-[var(--color-warm)]"
                 >
@@ -127,7 +134,8 @@ export function NotificationBell({ align }: { align: "left" | "right" }) {
                   <span className="min-w-0 flex-1">
                     <span className="block text-[13px] leading-5 break-words">{item.message}</span>
                     <span className="block truncate text-xs text-[var(--color-faint)]">
-                      {item.caseName} · {formatTimeAgo(item.createdAt)}
+                      {item.caseName ? item.caseName + " · " : ""}
+                      {formatTimeAgo(item.createdAt)}
                     </span>
                   </span>
                 </Link>
