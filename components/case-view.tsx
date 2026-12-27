@@ -59,7 +59,7 @@ import { LoanFigures } from "./deal/loan-figures";
 import { CloseCaseButton } from "./close-case";
 import { DeleteCaseButton } from "./delete-case";
 import { type DocState, DocumentBlock } from "./document-block";
-import { BROKER_ONLY_TYPES, chosenRequests, DOCUMENT_KIND, DocumentRequests } from "./document-requests";
+import { askedDocuments, BROKER_ONLY_TYPES, chosenRequests, DOCUMENT_KIND, DocumentRequests } from "./document-requests";
 import { DocumentsBoard, GroupChip, groupState } from "./documents-board";
 import { PersonDot } from "./extracted-panels";
 import { type CaseValues, ExtractedValues } from "./extracted-values";
@@ -338,7 +338,8 @@ export function CaseView() {
   }
 
   function hasStored(type: DocumentType) {
-    return !!data?.documents.some((item) => item.type === type);
+    // A file in one of the broker's own fields is typed OTHER, but does not fill plain "Other".
+    return !!data?.documents.some((item) => item.type === type && !item.customRequestId);
   }
 
   // Approving a request adds a placeholder applicant, so applicants alone do not mean the
@@ -525,10 +526,10 @@ export function CaseView() {
   // asked for is in. Then it is the broker's turn: the credit bureau and the appraisal (the borrower
   // is never asked for them), then the deal details. The window walks them through it.
   const borrowerFirstName = data?.borrower?.firstName || "The borrower";
-  const asked = data ? chosenRequests(data, null) : [];
+  const asked = data ? askedDocuments(data) : [];
   const borrowerUploads = data ? data.documents.filter((item) => item.uploadedBy === "BORROWER" && item.type !== "CONSENT").length : 0;
   const borrowerFilesIn =
-    !!data?.borrower && !!data?.consent && borrowerUploads > 0 && asked.every((request) => !request.required || hasStored(request.type));
+    !!data?.borrower && !!data?.consent && borrowerUploads > 0 && asked.every((document) => !document.required || document.hasFile);
   // The broker's part comes in order. First the borrower's files are read (every document but the
   // broker's own two): the application gives the names the credit scores are matched to. Then the
   // credit bureau and the appraisal, then the deal details.

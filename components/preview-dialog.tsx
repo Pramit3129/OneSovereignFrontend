@@ -6,6 +6,7 @@ import { errorMessage, getDocumentPreview } from "@/lib/api";
 import { DOCUMENT_TYPE_LABELS } from "@/lib/format";
 import type { CaseDocument, CaseDocuments, DocumentPreview, DocumentType } from "@/lib/types";
 
+import { customLabel } from "./document-requests";
 import { type CaseValues, ExtractedValues } from "./extracted-values";
 import { MoveSelect } from "./move-select";
 import { ToastProvider } from "./toast-provider";
@@ -61,6 +62,7 @@ export function PreviewDialog({
   }
 
   const isConsent = item.type === "CONSENT";
+  const fieldLabel = customLabel(data, item);
   const types: DocumentType[] = [...data.steps.map((step) => step.type), "OTHER"];
   // CONSENT and OTHER are never read, so they have no values.
   const step = data.steps.find((entry) => entry.type === item.type);
@@ -80,7 +82,10 @@ export function PreviewDialog({
           <h2 id="preview-title" className="truncate text-[15px] font-medium">
             {item.filename}
           </h2>
-          <p className="text-xs text-[var(--color-muted)]">{DOCUMENT_TYPE_LABELS[item.type]}</p>
+          <p className="text-xs text-[var(--color-muted)]">
+            {DOCUMENT_TYPE_LABELS[item.type]}
+            {fieldLabel && " · " + fieldLabel}
+          </p>
         </div>
         <div className="ml-auto flex flex-wrap items-center gap-1.5">
           {!isConsent && <MoveSelect item={item} types={types} disabled={data.running} onMove={move} />}

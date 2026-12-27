@@ -9,7 +9,7 @@ import { explainError } from "@/lib/pipeline-errors";
 import type { CaseDocument, CaseDocuments, DocumentType, PipelineMode, PipelineStep } from "@/lib/types";
 
 import { SectionHeader } from "./case-sections";
-import { BROKER_ONLY_TYPES, DOCUMENT_KIND } from "./document-requests";
+import { BROKER_ONLY_TYPES, customLabel, DOCUMENT_KIND } from "./document-requests";
 import { DocArt } from "./landing-art";
 import { MoveSelect } from "./move-select";
 import { useToast } from "./toast-provider";
@@ -532,6 +532,7 @@ function DocumentGroup({
               key={item.documentId}
               item={item}
               types={types}
+              fieldLabel={customLabel(data, item)}
               borrowerName={data.borrower?.firstName ?? null}
               locked={data.running}
               onLift={onLift}
@@ -558,6 +559,7 @@ function extensionOf(item: CaseDocument): string {
 function FileRow({
   item,
   types,
+  fieldLabel,
   borrowerName,
   locked,
   onLift,
@@ -567,6 +569,8 @@ function FileRow({
 }: {
   item: CaseDocument;
   types: DocumentType[];
+  // The broker's own upload field this file was sent to, if any.
+  fieldLabel: string | null;
   borrowerName: string | null;
   locked: boolean;
   onLift: (type: DocumentType | null) => void;
@@ -629,6 +633,7 @@ function FileRow({
           {item.filename}
         </button>
         <p className="truncate text-xs leading-5 text-[var(--color-muted)]">
+          {fieldLabel && <span className="font-medium text-[var(--color-ink)]">{fieldLabel} · </span>}
           {formatSize(item.sizeBytes)} · {from} ·{" "}
           <time dateTime={item.uploadedAt} title={formatLocalDate(item.uploadedAt)}>
             {formatTimeAgo(item.uploadedAt)}

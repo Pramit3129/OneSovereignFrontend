@@ -320,9 +320,17 @@ export type CaseDocument = {
   sizeBytes: number;
   uploadedBy: "BORROWER" | "BROKER";
   uploadedAt: string;
+  // Set on a file sent to one of the broker's own upload fields. Its type is then OTHER.
+  customRequestId: string | null;
 };
 
 export type DocumentRequest = { type: DocumentType; required: boolean };
+
+// An upload field the broker named ("Driving licence"), asked beside the default documents.
+export type CustomRequest = { id: string; label: string; required: boolean };
+
+// As sent when saving: a field not saved yet has no id.
+export type CustomRequestDraft = { id?: string; label: string; required: boolean };
 
 export type StepStatus = "RUNNING" | "DONE" | "FAILED";
 
@@ -348,6 +356,8 @@ export type CaseDocuments = {
   consent: CaseDocument | null;
   requests: DocumentRequest[];
   requestsSaved: boolean;
+  // Oldest first.
+  customRequests: CustomRequest[];
   documents: CaseDocument[];
   steps: PipelineStep[];
   running: boolean;

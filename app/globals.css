@@ -4249,9 +4249,6 @@ li + li > .data-row:first-child {
   border-radius: 9999px;
   background: #f2994a;
 }
-.ask-mark[data-state="empty"] {
-  box-shadow: inset 0 0 0 1.5px #b3261e;
-}
 
 @media (prefers-reduced-motion: reduce) {
   .icon-btn:active,

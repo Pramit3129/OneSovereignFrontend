@@ -11,7 +11,7 @@ import {
   saveDocumentRequests,
   uploadDocument,
 } from "@/lib/api";
-import type { CaseDocuments, DocumentRequest, DocumentType, PipelineMode, PipelineStep } from "@/lib/types";
+import type { CaseDocuments, CustomRequestDraft, DocumentRequest, DocumentType, PipelineMode, PipelineStep } from "@/lib/types";
 
 const RUNNING_POLL_MS = 2000;
 const IDLE_POLL_MS = 15000;
@@ -166,24 +166,24 @@ export function useCaseDocuments(caseId: string, onRunFinished: (steps: Pipeline
     }
   }
 
-  function setType(documentId: string, type: DocumentType) {
+  function setFiling(documentId: string, type: DocumentType, customRequestId: string | null) {
     const current = dataRef.current;
     if (!current) return;
-    const documents = current.documents.map((item) => (item.documentId === documentId ? { ...item, type } : item));
+    const documents = current.documents.map((item) => (item.documentId === documentId ? { ...item, type, customRequestId } : item));
     show({ ...current, documents });
   }
 
   // Shown as moved at once, and put back if the backend says no. Returns the error message, if any.
   async function move(documentId: string, type: DocumentType): Promise<string | null> {
     const item = dataRef.current?.documents.find((document) => document.documentId === documentId);
-    if (!item || item.type === type) return null;
-    const oldType = item.type;
-    setType(documentId, type);
+    // A file in one of the broker's own fields is typed OTHER, and can still be moved to plain "Other".
+    if (!item || (item.type === type && !item.customRequestId)) return null;
+    setFiling(documentId, type, null);
     let problem: string | null = null;
     try {
       await change(() => moveDocument(caseId, documentId, type));
     } catch (error) {
-      setType(documentId, oldType);
+      setFiling(documentId, item.type, item.customRequestId);
       problem = errorMessage(error);
     }
     await refresh();
@@ -198,8 +198,8 @@ export function useCaseDocuments(caseId: string, onRunFinished: (steps: Pipeline
     }
   }
 
-  async function saveRequests(requests: DocumentRequest[]) {
-    await change(() => saveDocumentRequests(caseId, requests));
+  async function saveRequests(requests: DocumentRequest[], customRequests?: CustomRequestDraft[]) {
+    await change(() => saveDocumentRequests(caseId, requests, customRequests));
     await refresh();
   }
 
